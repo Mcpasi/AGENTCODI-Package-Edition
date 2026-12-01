@@ -2,6 +2,8 @@
 
 ## 0.2.1 — Package Edition
 
+tested and stable
+
 ### Features
 
 - Select code in the editor and choose **Share with Codex** to append it as an
