@@ -11,6 +11,8 @@
     <string name="editor_file_exists">Eine Datei oder ein Ordner mit diesem Namen existiert bereits. Wähle einen anderen Dateinamen.</string>
     <string name="editor_new_unsaved">Neue Datei · Ungespeichert</string>
     <string name="editor_content_description">Bearbeitbarer Dateiinhalt</string>
+    <string name="editor_share_with_codex">Mit Codex teilen</string>
+    <string name="editor_share_too_long">Kürze die Auswahl oder den Chatentwurf, um das Nachrichtenlimit einzuhalten.</string>
     <string name="editor_save">Speichern</string>
     <string name="editor_saved">Gespeichert</string>
     <string name="editor_unsaved">Ungespeicherte Änderungen</string>

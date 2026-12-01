@@ -70,6 +70,21 @@ final class ChatComposerController {
         reconcilePendingConnectors(session);
     }
 
+    int editorCodeCapacity() {
+        return EditorCodeDraft.snippetCapacity(views.composerInput.getText());
+    }
+
+    boolean addEditorCode(String snippet) {
+        if (snippet.length() > editorCodeCapacity()) {
+            Toast.makeText(activity, R.string.editor_share_too_long, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        Editable draft = views.composerInput.getText();
+        draft.append(EditorCodeDraft.separatorAfter(draft) + snippet + EditorCodeDraft.PARAGRAPH_BREAK);
+        views.composerInput.setSelection(draft.length());
+        return true;
+    }
+
     void close() {
         CodexFileMentionTransaction abandonedSend;
         synchronized (preparedImportSendLock) {
@@ -340,7 +355,9 @@ final class ChatComposerController {
             ? AgentRuntimeService.steerTurn(prompt, fileTransaction, appMentions)
             : AgentRuntimeService.sendMessage(prompt, fileTransaction, appMentions);
         if (accepted) {
-            views.composerInput.getText().clear();
+            // A selection shared while files were prepared belongs to the next draft.
+            Editable draft = views.composerInput.getText();
+            draft.delete(0, EditorCodeDraft.sentPrefixLength(draft.toString(), prompt));
             pendingImports.clear();
             pendingImportsThreadId = "";
             pendingConnectors.clear();

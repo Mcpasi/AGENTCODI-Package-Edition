@@ -47,7 +47,7 @@ public final class CodexSessionController
     private static final int MAX_CARD_JSON_CHARACTERS = 16 * 1024;
     private static final int MAX_REASONING_PARTS = 64;
     private static final int MAX_ACTIVE_CARD_STREAMS = 32;
-    private static final int MAX_PROMPT_CHARACTERS = 32 * 1024;
+    public static final int MAX_PROMPT_CHARACTERS = 32 * 1024;
     private static final int MAX_ERROR_CHARACTERS = 600;
     private static final long MAX_RATE_LIMIT_WINDOW_MINUTES = 5_270_400L;
     private static final long MAX_RATE_LIMIT_RESET_SECONDS = 253_402_300_799L;

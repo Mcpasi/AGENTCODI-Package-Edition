@@ -11,6 +11,8 @@
     <string name="editor_file_exists">A file or folder with this name already exists. Choose a different filename.</string>
     <string name="editor_new_unsaved">New file · Unsaved</string>
     <string name="editor_content_description">Editable file contents</string>
+    <string name="editor_share_with_codex">Share with Codex</string>
+    <string name="editor_share_too_long">Select less code or shorten the chat draft to fit the message limit.</string>
     <string name="editor_save">Save</string>
     <string name="editor_saved">Saved</string>
     <string name="editor_unsaved">Unsaved changes</string>

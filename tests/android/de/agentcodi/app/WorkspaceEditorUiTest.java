@@ -3,13 +3,16 @@ package de.agentcodi.app;
 import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Insets;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.ActionMode;
 import android.view.KeyEvent;
+import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -20,6 +23,7 @@ import android.widget.EditText;
 
 import de.agentcodi.browser.WorkspaceBrowserArea;
 import de.agentcodi.browser.client.WorkspaceFileBrowser;
+import de.agentcodi.core.CodexSessionController;
 import de.agentcodi.editor.WorkspaceEditorException;
 import de.agentcodi.editor.WorkspaceEditorLimits;
 import de.agentcodi.editor.WorkspaceEditorStore;
@@ -37,12 +41,14 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.LooperMode;
 import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowToast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -55,6 +61,7 @@ import java.nio.file.Files;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -73,7 +80,9 @@ public final class WorkspaceEditorUiTest {
     private ExecutorService operations;
 
     @Before public void create() throws Exception {
-        lifecycle = Robolectric.buildActivity(WorkspaceBrowserActivity.class).create();
+        Intent launch = EditorCodeShare.destination(RuntimeEnvironment.getApplication(),
+            WorkspaceBrowserActivity.class, CodexSessionController.MAX_PROMPT_CHARACTERS);
+        lifecycle = Robolectric.buildActivity(WorkspaceBrowserActivity.class, launch).create();
         activity = lifecycle.get();
         assertNotNull("browser UI initialized", get(activity, "editor"));
         workspace = WorkspaceLayout.create(activity.getFilesDir()).getWorkspace().toPath();
@@ -146,6 +155,69 @@ public final class WorkspaceEditorUiTest {
         assertEquals(View.VISIBLE, ((View) get(activity, "directoryPanel")).getVisibility());
         loadFile();
         assertEquals(diskText(), input().getText().toString());
+    }
+
+    @Test public void sharesOnlySelectedCodeFromTheTextSelectionMenu() throws Exception {
+        String selection = "\tcall(\"Grüße 🚀\");\r\nnext();";
+        String source = "before\r\n" + selection + "\nafter";
+        open(source);
+        chooseShare("before\r\n".length(), "before\r\n".length() + selection.length());
+        assertTrue(activity.isFinishing());
+        assertEquals("```\n" + selection + "\n```", sharedCode());
+        assertEquals(source, diskText());
+    }
+
+    @Test public void oversizedSelectionLeavesTheEditorAndSelectionAvailable() throws Exception {
+        String source = String.join("", Collections.nCopies(CodexSessionController.MAX_PROMPT_CHARACTERS, "x"));
+        open(source);
+        chooseShare(0, source.length());
+        assertFalse(activity.isFinishing());
+        assertNull(sharedCode());
+        assertEquals(source.length(), input().getSelectionEnd());
+        assertEquals(activity.getString(R.string.editor_share_too_long), ShadowToast.getTextOfLatestToast());
+    }
+
+    @Test public void cancelingShareKeepsTheDraftAndDiscardSharesTheCapturedCode() throws Exception {
+        open("saved");
+        input().setText("prefix draft tail");
+        chooseShare(7, 12);
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertNull(sharedCode());
+        assertFalse(activity.isFinishing());
+        assertEquals("prefix draft tail", input().getText().toString());
+        assertEquals("saved", diskText());
+
+        chooseShare(7, 12);
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(activity.isFinishing());
+        assertEquals("```\ndraft\n```", sharedCode());
+        assertEquals("saved", diskText());
+    }
+
+    @Test public void activityRecreationDuringSaveAndShareReturnsTheCapturedCode() throws Exception {
+        open("before");
+        input().setText("share this code");
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        holdNextSave(entered, release);
+        try {
+            chooseShare(6, 10);
+            ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(entered.await(10, TimeUnit.SECONDS));
+            ExecutorService previousOperations = operations;
+            lifecycle.recreate();
+            activity = lifecycle.get();
+            assertNull(sharedCode());
+            release.countDown();
+            assertTrue(previousOperations.awaitTermination(10, TimeUnit.SECONDS));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("share this code", diskText());
+            assertTrue(activity.isFinishing());
+            assertEquals("```\nthis\n```", sharedCode());
+        } finally { release.countDown(); }
     }
 
     @Test public void cancelKeepsDraftAndDiscardReloadsSavedText() throws Exception {
@@ -676,6 +748,25 @@ public final class WorkspaceEditorUiTest {
     }
     private EditText input() throws Exception { return (EditText) get(editorView(), "input"); }
     private Button saveButton() throws Exception { return (Button) get(editorView(), "saveButton"); }
+
+    private void chooseShare(int start, int end) throws Exception {
+        EditText input = input();
+        ActionMode.Callback callback = input.getCustomSelectionActionModeCallback();
+        assertNotNull(callback);
+        input.requestFocus();
+        input.setSelection(start, end);
+        ActionMode mode = input.startActionMode(callback, ActionMode.TYPE_FLOATING);
+        assertNotNull(mode);
+        MenuItem share = mode.getMenu().getItem(0);
+        assertEquals(activity.getString(R.string.editor_share_with_codex), share.getTitle().toString());
+        assertTrue(share.isVisible());
+        assertTrue(mode.getMenu().performIdentifierAction(share.getItemId(), 0));
+    }
+
+    private String sharedCode() {
+        return EditorCodeShare.readResult(Shadows.shadowOf(activity).getResultCode(),
+            Shadows.shadowOf(activity).getResultIntent());
+    }
 
     private void drain() throws Exception {
         Shadows.shadowOf(Looper.getMainLooper()).idle();

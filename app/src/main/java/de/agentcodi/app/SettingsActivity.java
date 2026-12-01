@@ -175,6 +175,18 @@ public final class SettingsActivity extends Activity {
         super.onDestroy();
     }
 
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != EditorCodeShare.REQUEST_CODE) {
+            super.onActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        if (EditorCodeShare.readResult(resultCode, data) != null) {
+            setResult(RESULT_OK, data);
+            finish();
+        }
+    }
+
     private View buildContent(String previousCrash) {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -353,10 +365,9 @@ public final class SettingsActivity extends Activity {
         workspaceBrowserButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                startActivity(new Intent(
-                    SettingsActivity.this,
-                    WorkspaceBrowserActivity.class
-                ));
+                Intent browser = EditorCodeShare.destination(SettingsActivity.this,
+                    WorkspaceBrowserActivity.class, EditorCodeShare.capacity(getIntent()));
+                startActivityForResult(browser, EditorCodeShare.REQUEST_CODE);
             }
         });
         theme.addWithTopMargin(workspaceCard, workspaceBrowserButton, 14);

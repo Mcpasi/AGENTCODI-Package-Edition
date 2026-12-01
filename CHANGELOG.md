@@ -2,6 +2,12 @@
 
 ## 0.2.1 — Package Edition
 
+### Features
+
+- Select code in the editor and choose **Share with Codex** to append it as an
+  editable code block in the chat draft. Tap **Send** to share the draft with
+  Codex and start a conversation if needed.
+
 ### Fixes
 
 - Keep shortened file-browser names valid Unicode by preserving complete

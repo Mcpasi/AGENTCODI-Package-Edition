@@ -11,6 +11,8 @@
     <string name="editor_file_exists">此名称的文件或文件夹已存在。请选择其他文件名。</string>
     <string name="editor_new_unsaved">新文件 · 未保存</string>
     <string name="editor_content_description">可编辑的文件内容</string>
+    <string name="editor_share_with_codex">与 Codex 分享</string>
+    <string name="editor_share_too_long">请选择更短的代码片段或缩短聊天草稿，以符合消息长度限制。</string>
     <string name="editor_save">保存</string>
     <string name="editor_saved">已保存</string>
     <string name="editor_unsaved">有未保存的更改</string>

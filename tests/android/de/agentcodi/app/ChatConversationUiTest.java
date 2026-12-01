@@ -59,6 +59,7 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.LooperMode;
+import org.robolectric.shadows.ShadowActivity;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.shadows.ShadowToast;
@@ -376,6 +377,70 @@ public final class ChatConversationUiTest {
         input.setText("sk-proj-" + String.join("", Collections.nCopies(64, "a")));
         view("sendButton").performClick();
         assertEquals("", input.getText().toString());
+    }
+
+    @Test
+    public void editorResultAppendsCodeToTheCurrentDraftAndOpensTheChat() throws Exception {
+        EditText input = view("composerInput");
+        input.setText("Explain this");
+        activity.showThreadPage();
+        findAction(root, activity.getString(R.string.navigation_files)).performClick();
+        ShadowActivity.IntentForResult browser = Shadows.shadowOf(activity).getNextStartedActivityForResult();
+        assertEquals(WorkspaceBrowserActivity.class.getName(), browser.intent.getComponent().getClassName());
+        assertEquals(EditorCodeShare.REQUEST_CODE, browser.requestCode);
+        assertEquals(EditorCodeDraft.snippetCapacity("Explain this"), EditorCodeShare.capacity(browser.intent));
+
+        activity.onActivityResult(browser.requestCode, Activity.RESULT_CANCELED, null);
+        assertEquals("Explain this", input.getText().toString());
+        assertEquals(View.GONE, view("conversationPage").getVisibility());
+
+        String snippet = "```\n  call(\"🚀\");\r\nnext();\n```";
+        activity.onActivityResult(browser.requestCode, Activity.RESULT_OK, EditorCodeShare.result(snippet));
+        assertEquals("Explain this\n\n" + snippet + "\n\n", input.getText().toString());
+        assertEquals(input.length(), input.getSelectionStart());
+        assertEquals(View.VISIBLE, view("conversationPage").getVisibility());
+        assertEquals("thread", session.snapshot().getActiveThreadId());
+        assertFalse(session.snapshot().isOperationActive());
+    }
+
+    @Test
+    public void editorResultKeepsTheComposerOpenWithoutAnActiveThread() throws Exception {
+        set(session, "activeThreadId", "");
+        set(session, "activeThreadTitle", "");
+        publishSession();
+        renderSession();
+        assertEquals(View.GONE, view("conversationPage").getVisibility());
+
+        String snippet = "```\ncall();\n```";
+        activity.onActivityResult(EditorCodeShare.REQUEST_CODE, Activity.RESULT_OK, EditorCodeShare.result(snippet));
+        renderSession();
+        assertEquals(View.VISIBLE, view("conversationPage").getVisibility());
+        assertEquals(activity.getString(R.string.chat_new), ((TextView) view("screenTitle")).getText().toString());
+        assertEquals(snippet + "\n\n", ((EditText) view("composerInput")).getText().toString());
+        assertTrue(view("sendButton").isEnabled());
+        assertEquals("", session.snapshot().getActiveThreadId());
+    }
+
+    @Test
+    public void settingsReturnsASharedSelectionToTheChat() throws Exception {
+        activity.openSettings();
+        ShadowActivity.IntentForResult settings = Shadows.shadowOf(activity).getNextStartedActivityForResult();
+        assertEquals(SettingsActivity.class.getName(), settings.intent.getComponent().getClassName());
+        assertEquals(EditorCodeShare.REQUEST_CODE, settings.requestCode);
+        assertEquals(composer.editorCodeCapacity(), EditorCodeShare.capacity(settings.intent));
+
+        ActivityController<SettingsActivity> settingsLifecycle = Robolectric.buildActivity(SettingsActivity.class,
+            settings.intent).create();
+        try {
+            SettingsActivity page = settingsLifecycle.get();
+            page.onActivityResult(EditorCodeShare.REQUEST_CODE, Activity.RESULT_CANCELED, null);
+            assertFalse(page.isFinishing());
+            String snippet = "```\ncall();\n```";
+            page.onActivityResult(EditorCodeShare.REQUEST_CODE, Activity.RESULT_OK, EditorCodeShare.result(snippet));
+            assertTrue(page.isFinishing());
+            assertEquals(snippet, EditorCodeShare.readResult(Shadows.shadowOf(page).getResultCode(),
+                Shadows.shadowOf(page).getResultIntent()));
+        } finally { settingsLifecycle.destroy(); }
     }
 
     @Test

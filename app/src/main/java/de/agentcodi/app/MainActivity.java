@@ -62,6 +62,7 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
     private ChatTranscriptController transcript;
     private ChatComposerController composer;
     private boolean conversationVisible;
+    private boolean composingFirstMessage;
     private String pendingThreadId = "";
     private boolean pendingNewThread;
     private String newThreadBaseline = "";
@@ -151,6 +152,13 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == EditorCodeShare.REQUEST_CODE) {
+            String snippet = EditorCodeShare.readResult(resultCode, data);
+            if (composer != null && snippet != null && composer.addEditorCode(snippet)) {
+                showConversationPage(AgentRuntimeService.sessionSnapshot());
+            }
+            return;
+        }
         if (composer != null && composer.handleActivityResult(requestCode, resultCode, data)) {
             return;
         }
@@ -262,11 +270,7 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
         bindSelectors(session, canChat && !session.isTurnActive() && !interactionOpen);
         transcript.renderTranscript(session.getActiveThreadId(), session.getTranscriptItems());
         if (conversationVisible) {
-            views.screenTitle.setText(
-                session.getActiveThreadTitle().isEmpty()
-                    ? getString(R.string.chat_active)
-                    : UiText.threadTitle(this, session.getActiveThreadTitle())
-            );
+            renderConversationTitle(session);
         }
         if (interactiveRequestDialog != null) {
             interactiveRequestDialog.render(session);
@@ -318,7 +322,9 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
             newThreadBaseline = "";
             showConversationPage(session);
         }
-        if (conversationVisible && session.getActiveThreadId().isEmpty()) {
+        if (!session.getActiveThreadId().isEmpty()) {
+            composingFirstMessage = false;
+        } else if (conversationVisible && !composingFirstMessage) {
             showThreadPage();
         }
     }
@@ -485,6 +491,7 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
     @Override
     public void showThreadPage() {
         conversationVisible = false;
+        composingFirstMessage = false;
         pendingThreadId = "";
         pendingNewThread = false;
         views.threadPage.setVisibility(View.VISIBLE);
@@ -494,13 +501,19 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
     }
 
     private void showConversationPage(CodexSessionSnapshot session) {
-        if (session.getActiveThreadId().isEmpty()) {
-            return;
-        }
         conversationVisible = true;
+        composingFirstMessage = session.getActiveThreadId().isEmpty();
         views.threadPage.setVisibility(View.GONE);
         views.conversationPage.setVisibility(View.VISIBLE);
         views.backToThreadsButton.setVisibility(View.VISIBLE);
+        renderConversationTitle(session);
+    }
+
+    private void renderConversationTitle(CodexSessionSnapshot session) {
+        if (session.getActiveThreadId().isEmpty()) {
+            views.screenTitle.setText(R.string.chat_new);
+            return;
+        }
         views.screenTitle.setText(
             session.getActiveThreadTitle().isEmpty()
                 ? getString(R.string.chat_active)
@@ -510,7 +523,7 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
 
     @Override
     public void openSettings() {
-        startActivity(new Intent(this, SettingsActivity.class));
+        openWithCodeShareResult(SettingsActivity.class);
     }
 
     @Override
@@ -520,7 +533,12 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
 
     @Override
     public void openFiles() {
-        startActivity(new Intent(this, WorkspaceBrowserActivity.class));
+        openWithCodeShareResult(WorkspaceBrowserActivity.class);
+    }
+
+    private void openWithCodeShareResult(Class<? extends Activity> destination) {
+        startActivityForResult(EditorCodeShare.destination(this, destination, composer.editorCodeCapacity()),
+            EditorCodeShare.REQUEST_CODE);
     }
 
     private void showEmergencyStatus(Throwable error) {

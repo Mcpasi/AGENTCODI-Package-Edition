@@ -58,6 +58,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 public final class WorkspaceBrowserActivity extends Activity {
     private static final int IMPORT_REQUEST_CODE = 7303;
@@ -114,21 +115,24 @@ public final class WorkspaceBrowserActivity extends Activity {
     private boolean destroyed;
     private boolean retainingEditor;
     private EditorLeaveAction pendingEditorLeave;
+    private String pendingSharedCode;
 
-    private enum EditorLeaveAction { BACK, REFRESH }
+    private enum EditorLeaveAction { BACK, REFRESH, SHARE_CODE }
 
     private static final class RetainedEditor {
         final WorkspaceEditorController.RetainedState state;
         final String directory;
         final int page;
         final EditorLeaveAction leaveAction;
+        final String sharedCode;
 
         RetainedEditor(WorkspaceEditorController.RetainedState state, String directory, int page,
-            EditorLeaveAction leaveAction) {
+            EditorLeaveAction leaveAction, String sharedCode) {
             this.state = state;
             this.directory = directory;
             this.page = page;
             this.leaveAction = leaveAction;
+            this.sharedCode = sharedCode;
         }
     }
 
@@ -151,6 +155,7 @@ public final class WorkspaceBrowserActivity extends Activity {
                 currentDirectory = restored.directory;
                 currentDirectoryPageIndex = restored.page;
                 pendingEditorLeave = restored.leaveAction;
+                pendingSharedCode = restored.sharedCode;
                 editor.restore(restored.state, editorContinuation(pendingEditorLeave));
                 showEditor(restored.state.session.getDocument().getRelativePath());
             } else {
@@ -165,7 +170,8 @@ public final class WorkspaceBrowserActivity extends Activity {
         WorkspaceEditorController.RetainedState retained = editor == null ? null : editor.retain();
         retainingEditor = retained != null;
         return retained == null ? null : new RetainedEditor(
-            retained, currentDirectory, currentDirectoryPageIndex, pendingEditorLeave
+            retained, currentDirectory, currentDirectoryPageIndex, pendingEditorLeave,
+            editor.isSaving() ? pendingSharedCode : null
         );
     }
 
@@ -187,8 +193,7 @@ public final class WorkspaceBrowserActivity extends Activity {
     public void onBackPressed() {
         if (editor != null && editor.isOpen()) {
             if (editor.isSaving()) { return; }
-            pendingEditorLeave = EditorLeaveAction.BACK;
-            editor.requestLeave(editorContinuation(pendingEditorLeave));
+            requestEditorLeave(EditorLeaveAction.BACK, null);
             return;
         }
         if (!previewRelativePath.isEmpty()) {
@@ -347,6 +352,14 @@ public final class WorkspaceBrowserActivity extends Activity {
 
         editorView = new WorkspaceEditorView(this, theme);
         editorView.setVisibility(View.GONE);
+        int shareCapacity = EditorCodeShare.capacity(getIntent());
+        if (shareCapacity >= 0) {
+            editorView.enableCodeSharing(shareCapacity, new Consumer<String>() {
+                @Override public void accept(String code) {
+                    requestEditorLeave(EditorLeaveAction.SHARE_CODE, code);
+                }
+            });
+        }
         editor = new WorkspaceEditorController(this, editorView, operations, handler,
             new WorkspaceEditorController.Saver() {
                 @Override public WorkspaceEditorDocument save(WorkspaceEditorDocument document, String text)
@@ -672,8 +685,7 @@ public final class WorkspaceBrowserActivity extends Activity {
             return;
         }
         if (editor != null && editor.isOpen()) {
-            pendingEditorLeave = EditorLeaveAction.REFRESH;
-            editor.requestLeave(editorContinuation(pendingEditorLeave));
+            requestEditorLeave(EditorLeaveAction.REFRESH, null);
             return;
         }
         if (previewRelativePath.isEmpty()) {
@@ -683,10 +695,24 @@ public final class WorkspaceBrowserActivity extends Activity {
         }
     }
 
+    private void requestEditorLeave(EditorLeaveAction action, String sharedCode) {
+        pendingEditorLeave = action;
+        pendingSharedCode = sharedCode;
+        editor.requestLeave(editorContinuation(action));
+    }
+
     private Runnable editorContinuation(final EditorLeaveAction action) {
         if (action == null) { return null; }
+        final String sharedCode = pendingSharedCode;
         return new Runnable() {
             @Override public void run() {
+                pendingEditorLeave = null;
+                pendingSharedCode = null;
+                if (action == EditorLeaveAction.SHARE_CODE) {
+                    setResult(RESULT_OK, EditorCodeShare.result(sharedCode));
+                    finish();
+                    return;
+                }
                 if (action == EditorLeaveAction.BACK || editor.isNewFile()) {
                     showDirectoryPanel();
                     loadDirectory(currentDirectory, currentDirectoryPageIndex);
@@ -921,6 +947,8 @@ public final class WorkspaceBrowserActivity extends Activity {
     }
 
     private void closeEditor() {
+        pendingEditorLeave = null;
+        pendingSharedCode = null;
         if (editor != null && editor.isOpen()) {
             InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
             if (keyboard != null) { keyboard.hideSoftInputFromWindow(editorView.getWindowToken(), 0); }

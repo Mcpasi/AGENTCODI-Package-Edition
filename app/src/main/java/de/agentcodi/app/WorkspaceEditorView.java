@@ -20,6 +20,8 @@ import android.widget.Toast;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 import de.agentcodi.editor.WorkspaceEditorLimits;
 
+import java.util.function.Consumer;
+
 /** Native, wrapping text surface. Storage and editing state are owned by the controller. */
 final class WorkspaceEditorView extends LinearLayout {
     static final class Position {
@@ -138,6 +140,10 @@ final class WorkspaceEditorView extends LinearLayout {
     }
 
     void setActions(Actions actions) { this.actions = actions; }
+
+    void enableCodeSharing(int capacity, Consumer<String> onShare) {
+        codeEditor.input.setCustomSelectionActionModeCallback(new EditorCodeShare(codeEditor.input, capacity, onShare));
+    }
 
     void bind(WorkspaceEditorDocument document) {
         pathView.setText(document.getRelativePath());
