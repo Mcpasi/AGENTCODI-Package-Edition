@@ -6,11 +6,12 @@ import de.agentcodi.tests.TestSupport;
 public final class EditorCodeDraftTest {
     public static int run() {
         preservesOnlyTheSelectedSource();
+        sharesACompleteLineWithoutAddingABlankLine();
         rejectsMissingAndSplitSelections();
         fencesCodeContainingMarkdownMarkers();
         checksTheFormattedLengthAgainstTheDraftCapacity();
         findsTheSentPrefixWhenCodeWasAddedDuringPreparation();
-        return 5;
+        return 6;
     }
 
     private static void preservesOnlyTheSelectedSource() {
@@ -23,6 +24,16 @@ public final class EditorCodeDraftTest {
             "keep the editor's exact source characters inside the block");
         TestSupport.assertEquals(expected, EditorCodeDraft.fromSelection(text, end, start, 100),
             "a backwards selection shares the same range");
+    }
+
+    private static void sharesACompleteLineWithoutAddingABlankLine() {
+        String before = "int value() {\n";
+        String selection = "    return 42;\n";
+        String text = before + selection + "}\n";
+        int start = before.length();
+        TestSupport.assertEquals("```\n" + selection + "```",
+            EditorCodeDraft.fromSelection(text, start, start + selection.length(), 100),
+            "sharing a complete line must preserve its newline without adding a blank line");
     }
 
     private static void rejectsMissingAndSplitSelections() {
