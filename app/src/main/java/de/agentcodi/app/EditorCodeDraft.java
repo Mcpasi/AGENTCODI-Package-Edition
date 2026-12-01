@@ -21,19 +21,22 @@ final class EditorCodeDraft {
     static String fromSelection(CharSequence text, int anchor, int cursor, int capacity) {
         int start = Math.min(anchor, cursor);
         int end = Math.max(anchor, cursor);
-        if (!hasSelection(text, anchor, cursor) || end - start + 2 * MINIMUM_FENCE_LENGTH + 2 > capacity) {
-            return null;
-        }
+        if (!hasSelection(text, anchor, cursor)) { return null; }
+
+        // A trailing CR joins the separator to form a single CRLF line ending.
+        String closingLineBreak = text.charAt(end - 1) == '\n' ? "" : "\n";
+        int bodyLength = end - start + 1 + closingLineBreak.length();
+        if (bodyLength + 2 * MINIMUM_FENCE_LENGTH > capacity) { return null; }
 
         int backticks = fenceLength(text, start, end, '`');
         int tildes = backticks == MINIMUM_FENCE_LENGTH ? MINIMUM_FENCE_LENGTH : fenceLength(text, start, end, '~');
         int length = Math.min(backticks, tildes);
-        int blockLength = end - start + 2 * length + 2;
+        int blockLength = bodyLength + 2 * length;
         if (blockLength > capacity) { return null; }
         char[] markers = new char[length];
         Arrays.fill(markers, backticks <= tildes ? '`' : '~');
         return new StringBuilder(blockLength).append(markers).append('\n')
-            .append(text, start, end).append('\n').append(markers).toString();
+            .append(text, start, end).append(closingLineBreak).append(markers).toString();
     }
 
     static int snippetCapacity(CharSequence draft) {

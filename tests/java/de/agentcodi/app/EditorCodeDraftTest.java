@@ -72,6 +72,21 @@ public final class EditorCodeDraftTest {
             "accept a block that exactly fits");
         TestSupport.assertEquals(null, EditorCodeDraft.fromSelection(text, 0, text.length(), exact.length() - 1),
             "keep the whole selection and both fences within the limit");
+
+        for (String lineEnding : new String[] {"\n", "\r\n"}) {
+            String selection = "return 42;" + lineEnding;
+            String block = "```\n" + selection + "```";
+            TestSupport.assertEquals(block,
+                EditorCodeDraft.fromSelection(selection, 0, selection.length(), block.length()),
+                "reuse the selected line ending when the block exactly fits");
+            TestSupport.assertEquals(null,
+                EditorCodeDraft.fromSelection(selection, 0, selection.length(), block.length() - 1),
+                "reject a block that exceeds the capacity by one character");
+        }
+        String trailingCr = "return 42;\r";
+        TestSupport.assertEquals("```\nreturn 42;\r\n```",
+            EditorCodeDraft.fromSelection(trailingCr, 0, trailingCr.length(), 100),
+            "complete a trailing CR as a single CRLF line ending");
     }
 
     private static void findsTheSentPrefixWhenCodeWasAddedDuringPreparation() {

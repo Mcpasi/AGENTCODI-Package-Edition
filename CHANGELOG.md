@@ -10,6 +10,8 @@
 
 ### Fixes
 
+- Reuse the selected code's trailing LF or CRLF before the closing Markdown fence
+  when sharing with Codex. The draft limit uses the resulting block length.
 - Keep shortened file-browser names valid Unicode by preserving complete
   characters at the 180 UTF-16 unit display limit in both host and Android
   directory catalogs. Omit an emoji that cannot fit completely, preserve the
