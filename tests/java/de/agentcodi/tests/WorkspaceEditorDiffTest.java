@@ -18,8 +18,9 @@ public final class WorkspaceEditorDiffTest {
         showsBomAndLineEndingChanges();
         alignsEditsAcrossManyUnchangedLines();
         boundsLargePreviewsAndPreservesUnicode();
+        keepsUnchangedLinesOutOfTruncatedEdits();
         producesConsistentHunkRangesForRepeatedLines();
-        return 5;
+        return 6;
     }
 
     private static void hidesIdenticalAndNewRevisions() {
@@ -77,6 +78,23 @@ public final class WorkspaceEditorDiffTest {
         TestSupport.assertFalse(clippedLine.getText().codePoints().anyMatch(
             point -> point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE),
             "preview retains valid Unicode at the clipping boundary");
+    }
+
+    private static void keepsUnchangedLinesOutOfTruncatedEdits() {
+        String before = "old heading\nunchanged line\n";
+        StringBuilder after = new StringBuilder("new heading\nunchanged line\n");
+        for (int line = 1; line <= 130; line++) {
+            after.append("appended line ").append(line).append('\n');
+        }
+
+        WorkspaceEditorDiff shortened = diff(before, after.toString());
+        String preview = shortened.getText();
+        TestSupport.assertTrue(shortened.isTruncated(), "large insertion uses a shortened preview");
+        TestSupport.assertContains(preview, "-old heading\n", "removed heading is visible");
+        TestSupport.assertContains(preview, "+new heading\n", "added heading is visible");
+        TestSupport.assertContains(preview, "+appended line 1\n", "the preview shows the beginning of the insertion");
+        TestSupport.assertFalse(preview.contains("\n-unchanged line\n") || preview.contains("\n+unchanged line\n"),
+            "shortened preview marks an unchanged line as removed or added");
     }
 
     private static void producesConsistentHunkRangesForRepeatedLines() {
