@@ -1,0 +1,144 @@
+package de.agentcodi.tests;
+
+import de.agentcodi.editor.WorkspaceEditorDiff;
+import de.agentcodi.editor.WorkspaceEditorDocument;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Random;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public final class WorkspaceEditorDiffTest {
+    private static final Pattern HUNK = Pattern.compile("@@ -(\\d+),(\\d+) \\+(\\d+),(\\d+) @@");
+
+    private WorkspaceEditorDiffTest() { }
+
+    public static int run() {
+        hidesIdenticalAndNewRevisions();
+        showsBomAndLineEndingChanges();
+        alignsEditsAcrossManyUnchangedLines();
+        boundsLargePreviewsAndPreservesUnicode();
+        producesConsistentHunkRangesForRepeatedLines();
+        return 5;
+    }
+
+    private static void hidesIdenticalAndNewRevisions() {
+        WorkspaceEditorDocument saved = document("valid\n", false);
+        TestSupport.assertEquals(null, WorkspaceEditorDiff.between(null, saved), "no previous revision");
+        TestSupport.assertEquals(null, WorkspaceEditorDiff.between(saved, saved), "no changes");
+        TestSupport.assertEquals(null, WorkspaceEditorDiff.between(saved, WorkspaceEditorDocument.newFile("code.txt")),
+            "new drafts have nothing to restore");
+    }
+
+    private static void showsBomAndLineEndingChanges() {
+        WorkspaceEditorDiff bom = WorkspaceEditorDiff.between(document("content\n", true), document("content\n", false));
+        TestSupport.assertTrue(bom.isBomChanged(), "BOM-only changes remain restorable");
+        TestSupport.assertEquals("", bom.getText(), "BOM does not become an artificial source line");
+
+        WorkspaceEditorDiff endings = diff("eins\r\nzwei\rdrei", "eins\nzwei\r\ndrei\n");
+        TestSupport.assertContains(endings.getText(), "-eins ␍␊\n-zwei ␍\n-drei\n\\ No newline at end of file\n",
+            "CRLF, CR and a missing final newline are visible");
+        TestSupport.assertContains(endings.getText(), "+eins\n+zwei ␍␊\n+drei\n", "new line endings are visible");
+        TestSupport.assertFalse(endings.isTruncated(), "short diff fits");
+    }
+
+    private static void alignsEditsAcrossManyUnchangedLines() {
+        StringBuilder context = new StringBuilder();
+        for (int line = 0; line < 20_000; line++) { context.append("same\n"); }
+        WorkspaceEditorDiff separated = diff("first\n" + context + "last\n",
+            "changed\n" + context + "last\ninserted\n");
+        TestSupport.assertEquals("@@ -1,1 +1,1 @@\n-first\n+changed\n@@ -20002,0 +20003,1 @@\n+inserted\n",
+            separated.getText(), "distant changes have independent line ranges");
+        TestSupport.assertFalse(separated.isTruncated(), "unchanged lines do not count toward the preview limit");
+    }
+
+    private static void boundsLargePreviewsAndPreservesUnicode() {
+        StringBuilder removed = new StringBuilder();
+        StringBuilder added = new StringBuilder();
+        for (int line = 0; line < 10_000; line++) {
+            removed.append("before ").append(line).append('\n');
+            added.append("after ").append(line).append('\n');
+        }
+        WorkspaceEditorDiff large = diff(removed.toString(), added.toString());
+        TestSupport.assertTrue(large.isTruncated(), "large replacement uses a shortened preview");
+        TestSupport.assertTrue(large.getText().length() < 16_384, "preview size is bounded");
+        TestSupport.assertContains(large.getText(), "-before 0\n", "old excerpt is visible");
+        TestSupport.assertContains(large.getText(), "+after 0\n", "new excerpt is visible");
+        TestSupport.assertEquals(removed.toString(), large.getPrevious().getText(), "complete original is retained");
+
+        String oldBlock = new String(new char[80]).replace("\0", "removed\n");
+        WorkspaceEditorDiff replacement = diff(oldBlock, "kept visible\n");
+        TestSupport.assertTrue(replacement.isTruncated(), "a single hunk can exceed the preview line limit");
+        TestSupport.assertContains(replacement.getText(), "+kept visible\n", "removed lines leave space for additions");
+
+        String line = new String(new char[239]).replace('\0', 'a') + "🐱 trailing text\n";
+        WorkspaceEditorDiff clippedLine = diff(line, "short\n");
+        TestSupport.assertTrue(clippedLine.isTruncated(), "long lines are shortened");
+        TestSupport.assertFalse(clippedLine.getText().codePoints().anyMatch(
+            point -> point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE),
+            "preview retains valid Unicode at the clipping boundary");
+    }
+
+    private static void producesConsistentHunkRangesForRepeatedLines() {
+        Random random = new Random(203923L);
+        for (int sample = 0; sample < 400; sample++) {
+            String before = randomLines(random);
+            String after = randomLines(random);
+            WorkspaceEditorDiff diff = diff(before, after);
+            if (before.equals(after)) {
+                TestSupport.assertEquals(null, diff, "identical random inputs");
+            } else {
+                TestSupport.assertFalse(diff.isTruncated(), "small random inputs fit the preview");
+                TestSupport.assertEquals(after, applyHunks(before, diff.getText()), "hunks reconstruct new lines");
+            }
+        }
+    }
+
+    private static String randomLines(Random random) {
+        StringBuilder text = new StringBuilder();
+        int lines = random.nextInt(18);
+        for (int index = 0; index < lines; index++) { text.append((char) ('a' + random.nextInt(4))).append('\n'); }
+        return text.toString();
+    }
+
+    private static String applyHunks(String before, String patch) {
+        String[] oldLines = before.isEmpty() ? new String[0] : before.split("\n");
+        String[] changes = patch.split("\n");
+        StringBuilder result = new StringBuilder();
+        int oldLine = 0;
+        int newLine = 0;
+        for (int change = 0; change < changes.length;) {
+            Matcher hunk = HUNK.matcher(changes[change++]);
+            TestSupport.assertTrue(hunk.matches(), "valid hunk header");
+            int oldCount = Integer.parseInt(hunk.group(2));
+            int newCount = Integer.parseInt(hunk.group(4));
+            int oldStart = Integer.parseInt(hunk.group(1)) - (oldCount == 0 ? 0 : 1);
+            int newStart = Integer.parseInt(hunk.group(3)) - (newCount == 0 ? 0 : 1);
+            TestSupport.assertTrue(oldStart >= oldLine, "old ranges are monotonic");
+            while (oldLine < oldStart) {
+                result.append(oldLines[oldLine++]).append('\n');
+                newLine++;
+            }
+            TestSupport.assertEquals(newStart, newLine, "new range begins after retained lines");
+            for (int removed = 0; removed < oldCount; removed++) {
+                TestSupport.assertEquals("-" + oldLines[oldLine++], changes[change++], "correct removed line");
+            }
+            for (int added = 0; added < newCount; added++) {
+                TestSupport.assertTrue(changes[change].startsWith("+"), "correct added line marker");
+                result.append(changes[change++].substring(1)).append('\n');
+                newLine++;
+            }
+        }
+        while (oldLine < oldLines.length) { result.append(oldLines[oldLine++]).append('\n'); }
+        return result.toString();
+    }
+
+    private static WorkspaceEditorDiff diff(String before, String after) {
+        return WorkspaceEditorDiff.between(document(before, false), document(after, false));
+    }
+
+    private static WorkspaceEditorDocument document(String text, boolean bom) {
+        byte[] bytes = (bom ? "\ufeff" + text : text).getBytes(StandardCharsets.UTF_8);
+        return new WorkspaceEditorDocument("code.txt", text, bytes, bom);
+    }
+}

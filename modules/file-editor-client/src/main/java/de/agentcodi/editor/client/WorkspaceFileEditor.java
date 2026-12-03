@@ -25,7 +25,10 @@ public final class WorkspaceFileEditor {
     }
 
     public WorkspaceEditorDocument open(String relativePath) throws IOException {
-        byte[] bytes = store.read(relativePath);
+        return decode(relativePath, store.read(relativePath));
+    }
+
+    static WorkspaceEditorDocument decode(String relativePath, byte[] bytes) throws IOException {
         requireSize(bytes.length);
         boolean bom = bytes.length >= 3 && bytes[0] == (byte) 0xef
             && bytes[1] == (byte) 0xbb && bytes[2] == (byte) 0xbf;
@@ -83,6 +86,19 @@ public final class WorkspaceFileEditor {
         return new WorkspaceEditorDocument(
             document.getRelativePath(), text, bytes, document.hasByteOrderMark()
         );
+    }
+
+    public WorkspaceEditorDocument restore(
+        WorkspaceEditorDocument current, WorkspaceEditorDocument previous
+    ) throws IOException {
+        if (current.isNewFile() || previous.isNewFile()
+            || !current.getRelativePath().equals(previous.getRelativePath())) {
+            throw new IllegalArgumentException("Editor revisions must belong to the same existing file");
+        }
+        byte[] bytes = previous.getSavedBytes();
+        WorkspaceEditorDocument restored = decode(current.getRelativePath(), bytes);
+        store.replace(current.getRelativePath(), current.getSavedBytes(), bytes);
+        return restored;
     }
 
     private static void requireSize(int bytes) throws WorkspaceEditorException {

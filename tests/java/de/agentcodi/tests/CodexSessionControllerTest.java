@@ -62,6 +62,7 @@ public final class CodexSessionControllerTest {
         sendsImportedFilesWithModelReadableContext();
         sendsCallableConnectorMentionsWithoutPolicyOverrides();
         rejectsUnsafeImportedMentions();
+        capturesWorkspaceBeforeStartingButNotSteering();
         steersActiveTurnWithoutStartingAnotherTurn();
         rejectsUncorrelatedSteering();
         keepsApiKeyOutOfSnapshotsAndWipesCallerBuffer();
@@ -89,7 +90,25 @@ public final class CodexSessionControllerTest {
         rejectsUnavailableWorkspacePermissionProfile();
         preservesProtectionAfterSandboxBootstrapFailure();
         usesVettedMcpConfigurationRpcs();
-        return 52;
+        return 53;
+    }
+
+    private static void capturesWorkspaceBeforeStartingButNotSteering() throws Exception {
+        FixtureServer server = new FixtureServer(true);
+        server.holdTurnOpen = true;
+        AtomicInteger captures = new AtomicInteger();
+        try (CodexSessionController controller = new CodexSessionController(server, "/private/workspace",
+            null, null, null, false, false, () -> {
+                TestSupport.assertEquals(0, server.turnStartRequestCount.get(), "checkpoint precedes the turn RPC");
+                captures.incrementAndGet();
+            })) {
+            startHeldTurn(server, controller);
+            TestSupport.assertEquals(1, captures.get(), "one checkpoint per turn");
+            TestSupport.assertTrue(controller.steerTurn("Keep working"), "turn can still be steered");
+            waitFor(() -> server.lastTurnSteerParams != null && !controller.snapshot().isOperationActive(),
+                "steering was sent");
+            TestSupport.assertEquals(1, captures.get(), "steering keeps the original checkpoint");
+        }
     }
 
     private static void preservesStreamSnapshotsAndRedactionAcrossUpdates() throws Exception {

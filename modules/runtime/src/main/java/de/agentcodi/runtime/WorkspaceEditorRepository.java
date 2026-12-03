@@ -2,10 +2,12 @@ package de.agentcodi.runtime;
 
 import android.content.Context;
 
+import de.agentcodi.editor.WorkspaceEditorDiff;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 import de.agentcodi.editor.WorkspaceEditorException;
 import de.agentcodi.editor.WorkspaceEditorLimits;
 import de.agentcodi.editor.WorkspaceEditorStore;
+import de.agentcodi.editor.client.WorkspaceEditorCheckpoint;
 import de.agentcodi.editor.client.WorkspaceFileEditor;
 import de.agentcodi.storage.WorkspaceFileAccess;
 import de.agentcodi.storage.WorkspaceFileEdit;
@@ -14,17 +16,24 @@ import de.agentcodi.storage.WorkspaceLayout;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Path;
 
 /** Local editor facade. It exposes only the workspace, never installed package roots. */
 public final class WorkspaceEditorRepository {
     private final WorkspaceFileEditor editor;
+    private final WorkspaceEditorCheckpoint checkpoint;
 
-    private WorkspaceEditorRepository(WorkspaceEditorStore store) {
+    private WorkspaceEditorRepository(WorkspaceEditorStore store, Path workspace, Path archive) {
         editor = new WorkspaceFileEditor(store);
+        checkpoint = new WorkspaceEditorCheckpoint(workspace, archive, editor);
     }
 
     public static WorkspaceEditorRepository create(Context context) throws IOException {
-        final File workspace = WorkspaceLayout.create(context.getFilesDir()).getWorkspace();
+        return create(WorkspaceLayout.create(context.getFilesDir()));
+    }
+
+    static WorkspaceEditorRepository create(WorkspaceLayout layout) {
+        final File workspace = layout.getWorkspace();
         final WorkspaceFileAccess.Opener opener = NativeWorkspaceFileAccess.opener();
         final WorkspaceFileEdit.Creator creator = NativeWorkspaceFileAccess.creator();
         return new WorkspaceEditorRepository(new WorkspaceEditorStore() {
@@ -62,7 +71,7 @@ public final class WorkspaceEditorRepository {
                     throw new WorkspaceEditorException(WorkspaceEditorException.Reason.FILE_CHANGED);
                 }
             }
-        });
+        }, workspace.toPath(), layout.getState().toPath().resolve("workspace-editor-checkpoint.zip"));
     }
 
     public WorkspaceEditorDocument open(String relativePath) throws IOException {
@@ -76,5 +85,20 @@ public final class WorkspaceEditorRepository {
     public WorkspaceEditorDocument save(WorkspaceEditorDocument document, String text)
         throws IOException {
         return editor.save(document, text);
+    }
+
+    public void captureCheckpoint() throws IOException { checkpoint.capture(); }
+
+    public WorkspaceEditorDiff diff(WorkspaceEditorDocument document) {
+        try {
+            return WorkspaceEditorDiff.between(checkpoint.previous(document.getRelativePath()), document);
+        } catch (IOException | SecurityException unavailable) {
+            return null;
+        }
+    }
+
+    public WorkspaceEditorDocument restore(WorkspaceEditorDocument document, WorkspaceEditorDocument previous)
+        throws IOException {
+        return editor.restore(document, previous);
     }
 }

@@ -96,6 +96,7 @@ public final class WorkspaceCodeEditorUiTest {
             @Override public void onTextChanged(String text) { edits[0]++; }
             @Override public void onSave() { }
             @Override public void onExport() { }
+            @Override public void onRestore() { fail("decoration must not restore a file"); }
         });
         editor.bind(WorkspaceEditorDocument.newFile("new.py"));
         WorkspaceCodeEditor code = (WorkspaceCodeEditor) get(editor, "codeEditor");

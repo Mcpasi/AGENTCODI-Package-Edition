@@ -15,6 +15,16 @@
     <string name="editor_share_too_long">Select less code or shorten the chat draft to fit the message limit.</string>
     <string name="editor_save">Save</string>
     <string name="editor_saved">Saved</string>
+    <string name="editor_diff_show">Show file diff</string>
+    <string name="editor_diff_hide">Hide file diff</string>
+    <string name="editor_diff_restore">Restore</string>
+    <string name="editor_diff_restore_title">Restore previous version?</string>
+    <string name="editor_diff_restore_message">Restore %1$s to its saved state from before the Codex request?</string>
+    <string name="editor_diff_restoring">Restoring…</string>
+    <string name="editor_diff_restored">Previous version restored</string>
+    <string name="editor_diff_restore_failed">Could not restore the previous version.</string>
+    <string name="editor_diff_bom">The UTF-8 byte order mark changed.</string>
+    <string name="editor_diff_truncated">Diff preview shortened.</string>
     <string name="editor_unsaved">Unsaved changes</string>
     <string name="editor_saving">Saving…</string>
     <string name="editor_working">Working…</string>

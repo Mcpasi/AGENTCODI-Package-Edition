@@ -15,6 +15,16 @@
     <string name="editor_share_too_long">请选择更短的代码片段或缩短聊天草稿，以符合消息长度限制。</string>
     <string name="editor_save">保存</string>
     <string name="editor_saved">已保存</string>
+    <string name="editor_diff_show">显示文件差异</string>
+    <string name="editor_diff_hide">隐藏文件差异</string>
+    <string name="editor_diff_restore">还原</string>
+    <string name="editor_diff_restore_title">还原到上一版本？</string>
+    <string name="editor_diff_restore_message">将“%1$s”还原到此 Codex 请求发出前保存的状态？</string>
+    <string name="editor_diff_restoring">正在还原…</string>
+    <string name="editor_diff_restored">已还原到上一版本</string>
+    <string name="editor_diff_restore_failed">无法还原到上一版本。</string>
+    <string name="editor_diff_bom">UTF-8 字节顺序标记已更改。</string>
+    <string name="editor_diff_truncated">仅显示部分差异。</string>
     <string name="editor_unsaved">有未保存的更改</string>
     <string name="editor_saving">正在保存…</string>
     <string name="editor_working">正在处理…</string>

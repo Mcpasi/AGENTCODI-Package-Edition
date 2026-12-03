@@ -1,10 +1,12 @@
 package de.agentcodi.tests;
 
+import de.agentcodi.editor.WorkspaceEditorDiff;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 import de.agentcodi.editor.WorkspaceEditorException;
 import de.agentcodi.editor.WorkspaceEditorLimits;
 import de.agentcodi.editor.WorkspaceEditorSession;
 import de.agentcodi.editor.WorkspaceEditorStore;
+import de.agentcodi.editor.client.WorkspaceEditorCheckpoint;
 import de.agentcodi.editor.client.WorkspaceFileEditor;
 import de.agentcodi.storage.WorkspaceFileAccess;
 import de.agentcodi.storage.WorkspaceFileEdit;
@@ -12,6 +14,7 @@ import de.agentcodi.storage.WorkspaceFileEdit;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.FileAlreadyExistsException;
@@ -45,7 +48,11 @@ public final class WorkspaceFileEditorTest {
         newFilesCannotEscapeThroughUnsafePathsOrLinks();
         failedNewFileSaveKeepsDraftAndDoesNotCreateAFile();
         oversizedNewFileDoesNotWritePartialContents();
-        return 17;
+        checkpointsAndRestoresOneFileByteForByte();
+        skipsUnsupportedAndOutOfScopeCheckpointEntries();
+        replacesTheCheckpointOnlyAfterSuccessfulCapture();
+        rejectsStaleAndMismatchedRestores();
+        return 21;
     }
 
     private static void preservesUnicodeBomAndLineEndings() throws Exception {
@@ -366,6 +373,98 @@ public final class WorkspaceFileEditorTest {
         }
     }
 
+    private static void checkpointsAndRestoresOneFileByteForByte() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            byte[] original = utf8("\ufeffGrüße 世界 🐱\r\nline\rlast");
+            Files.write(fixture.file, original);
+            Path sibling = Files.write(fixture.root.resolve("sibling.txt"), utf8("original sibling\n"));
+            fixture.checkpoint().capture();
+            Files.write(fixture.file, utf8("Codex changed the file\n"));
+            Files.write(sibling, utf8("Codex changed the sibling\n"));
+
+            WorkspaceEditorDocument current = fixture.editor.open("code.txt");
+            WorkspaceEditorDocument previous = fixture.checkpoint().previous("code.txt");
+            WorkspaceEditorDiff diff = WorkspaceEditorDiff.between(previous, current);
+            TestSupport.assertContains(diff.getText(), "+Codex changed the file\n", "current revision is shown");
+            WorkspaceEditorDocument restored = fixture.editor.restore(current, diff.getPrevious());
+            TestSupport.assertTrue(Arrays.equals(original, Files.readAllBytes(fixture.file)), "exact bytes restored");
+            TestSupport.assertTrue(restored.hasByteOrderMark(), "restored document remembers its original BOM");
+            TestSupport.assertEquals(null, WorkspaceEditorDiff.between(previous, restored), "restored file is clean");
+            TestSupport.assertTrue(Arrays.equals(utf8("Codex changed the sibling\n"), Files.readAllBytes(sibling)),
+                "restore only writes the selected file");
+            TestSupport.assertEquals("original sibling\n", fixture.checkpoint().previous("sibling.txt").getText(),
+                "restoration stays available for siblings");
+        }
+    }
+
+    private static void skipsUnsupportedAndOutOfScopeCheckpointEntries() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            Path outside = Files.write(fixture.directory.resolve("outside.txt"), utf8("outside workspace"));
+            Files.createSymbolicLink(fixture.root.resolve("linked.txt"), outside);
+            Files.createSymbolicLink(fixture.root.resolve("linked-directory"), fixture.directory);
+            Files.createLink(fixture.root.resolve("hardlink.txt"), outside);
+            Files.createDirectories(fixture.root.resolve("project/.git"));
+            Files.write(fixture.root.resolve("project/.git/config"), utf8("metadata"));
+            Files.write(fixture.root.resolve("binary.txt"), new byte[] {'a', 0, 'b'});
+            Files.write(fixture.root.resolve("large.txt"), new byte[WorkspaceEditorLimits.MAXIMUM_FILE_BYTES + 1]);
+            Files.write(fixture.root.resolve("project/空 🐱.txt"), new byte[0]);
+
+            WorkspaceEditorCheckpoint checkpoint = fixture.checkpoint();
+            TestSupport.assertEquals(null, checkpoint.previous("code.txt"), "fresh workspace has no checkpoint");
+            checkpoint.capture();
+            Files.write(fixture.file, utf8("created during the turn"));
+            for (String skipped : new String[] {"../outside.txt", "linked.txt", "linked-directory/outside.txt",
+                "hardlink.txt", "project/.git/config", "binary.txt", "large.txt", "code.txt"}) {
+                TestSupport.assertEquals(null, checkpoint.previous(skipped), "no checkpoint entry for " + skipped);
+            }
+            TestSupport.assertEquals("", checkpoint.previous("project/空 🐱.txt").getText(),
+                "empty editable files and nested Unicode paths are checkpointed");
+        }
+    }
+
+    private static void replacesTheCheckpointOnlyAfterSuccessfulCapture() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            WorkspaceEditorCheckpoint checkpoint = fixture.checkpoint();
+            Files.write(fixture.file, utf8("first version"));
+            checkpoint.capture();
+            Files.write(fixture.file, utf8("second version"));
+            fixture.interruptOnRead = true;
+            try {
+                TestSupport.expectThrows(InterruptedIOException.class, checkpoint::capture,
+                    "interrupted capture cannot publish a partial checkpoint");
+            } finally {
+                Thread.interrupted();
+                fixture.interruptOnRead = false;
+            }
+            TestSupport.assertEquals("first version", checkpoint.previous("code.txt").getText(),
+                "capture failure leaves the last complete checkpoint readable");
+            TestSupport.assertFalse(Files.exists(fixture.directory.resolve("checkpoint.zip.tmp")),
+                "failed capture cleans staging files");
+            checkpoint.capture();
+            TestSupport.assertEquals("second version", checkpoint.previous("code.txt").getText(),
+                "the next successful capture replaces the old checkpoint");
+        }
+    }
+
+    private static void rejectsStaleAndMismatchedRestores() throws Exception {
+        try (Fixture fixture = new Fixture()) {
+            Files.write(fixture.file, utf8("previous"));
+            fixture.checkpoint().capture();
+            WorkspaceEditorDocument previous = fixture.checkpoint().previous("code.txt");
+            Files.write(fixture.file, utf8("changed"));
+            WorkspaceEditorDocument current = fixture.editor.open("code.txt");
+            Files.write(fixture.file, utf8("new change after opening the diff"));
+            expectReason(WorkspaceEditorException.Reason.FILE_CHANGED, () -> fixture.editor.restore(current, previous));
+            Files.write(fixture.root.resolve("other.txt"), utf8("other file"));
+            WorkspaceEditorDocument other = fixture.editor.open("other.txt");
+            TestSupport.expectThrows(IllegalArgumentException.class, () -> fixture.editor.restore(other, previous),
+                "restore cannot target a different file");
+            TestSupport.assertEquals("new change after opening the diff", fixture.editor.open("code.txt").getText(),
+                "concurrent changes are preserved");
+            TestSupport.assertEquals("other file", fixture.editor.open("other.txt").getText(), "other file kept");
+        }
+    }
+
     private static void assertNoTemporaryFiles(Path root) throws IOException {
         try (Stream<Path> files = Files.list(root)) {
             TestSupport.assertFalse(files.anyMatch(path -> path.getFileName().toString()
@@ -407,8 +506,10 @@ public final class WorkspaceFileEditorTest {
     }
 
     private static final class Fixture implements AutoCloseable {
-        final Path root = Files.createTempDirectory("agentcodi-editor-").toRealPath();
+        final Path directory = Files.createTempDirectory("agentcodi-editor-").toRealPath();
+        final Path root = Files.createDirectory(directory.resolve("workspace"));
         final Path file = root.resolve("code.txt");
+        boolean interruptOnRead;
         final WorkspaceEditorStore store = new WorkspaceEditorStore() {
             @Override public void checkCreate(String path) throws IOException {
                 try {
@@ -426,8 +527,10 @@ public final class WorkspaceFileEditorTest {
                 }
             }
             @Override public byte[] read(String path) throws IOException {
-                return WorkspaceFileEdit.read(root.toFile(), path, WorkspaceEditorLimits.MAXIMUM_FILE_BYTES,
+                byte[] contents = WorkspaceFileEdit.read(root.toFile(), path, WorkspaceEditorLimits.MAXIMUM_FILE_BYTES,
                     WorkspaceFileAccess.secureNioOpener());
+                if (interruptOnRead) { Thread.currentThread().interrupt(); }
+                return contents;
             }
             @Override public void replace(String path, byte[] expected, byte[] replacement) throws IOException {
                 try {
@@ -441,8 +544,11 @@ public final class WorkspaceFileEditorTest {
         final WorkspaceFileEditor editor = new WorkspaceFileEditor(store);
 
         Fixture() throws IOException { }
+        WorkspaceEditorCheckpoint checkpoint() {
+            return new WorkspaceEditorCheckpoint(root, directory.resolve("checkpoint.zip"), editor);
+        }
         @Override public void close() throws IOException {
-            try (Stream<Path> paths = Files.walk(root)) {
+            try (Stream<Path> paths = Files.walk(directory)) {
                 paths.sorted(java.util.Comparator.reverseOrder()).forEach(path -> {
                     try { Files.deleteIfExists(path); } catch (IOException error) { throw new RuntimeException(error); }
                 });

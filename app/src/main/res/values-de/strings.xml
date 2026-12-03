@@ -15,6 +15,16 @@
     <string name="editor_share_too_long">Kürze die Auswahl oder den Chatentwurf, um das Nachrichtenlimit einzuhalten.</string>
     <string name="editor_save">Speichern</string>
     <string name="editor_saved">Gespeichert</string>
+    <string name="editor_diff_show">Datei-Diff anzeigen</string>
+    <string name="editor_diff_hide">Datei-Diff ausblenden</string>
+    <string name="editor_diff_restore">Zurücksetzen</string>
+    <string name="editor_diff_restore_title">Vorherige Version wiederherstellen?</string>
+    <string name="editor_diff_restore_message">„%1$s“ wird auf den gesicherten Stand vor der Codex-Anfrage zurückgesetzt.</string>
+    <string name="editor_diff_restoring">Wird wiederhergestellt…</string>
+    <string name="editor_diff_restored">Vorherige Version wiederhergestellt</string>
+    <string name="editor_diff_restore_failed">Die vorherige Version konnte nicht wiederhergestellt werden.</string>
+    <string name="editor_diff_bom">Die UTF-8-Byte-Reihenfolgemarkierung wurde geändert.</string>
+    <string name="editor_diff_truncated">Diff-Vorschau gekürzt.</string>
     <string name="editor_unsaved">Ungespeicherte Änderungen</string>
     <string name="editor_saving">Wird gespeichert…</string>
     <string name="editor_working">Wird bearbeitet…</string>

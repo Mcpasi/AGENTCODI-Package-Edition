@@ -42,6 +42,7 @@ public final class TestMain {
         passed += WorkspaceExportTest.run();
         passed += WorkspaceFileBrowserTest.run();
         passed += WorkspaceFileEditorTest.run();
+        passed += WorkspaceEditorDiffTest.run();
         passed += WorkspaceSyntaxTest.run();
         passed += WorkspaceJavaSyntaxTest.run();
         passed += WorkspaceFileScopeTest.run();

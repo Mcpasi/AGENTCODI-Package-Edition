@@ -761,6 +761,7 @@ public final class AgentRuntimeService extends Service {
                         temporaryDirectory,
                         nativeLibraryPath
                     );
+                    WorkspaceEditorRepository editorRepository = WorkspaceEditorRepository.create(layout);
                     startedController = new CodexSessionController(
                         startedTransport,
                         layout.getWorkspace().getAbsolutePath(),
@@ -780,7 +781,14 @@ public final class AgentRuntimeService extends Service {
                         executionMode,
                         CustomReviewMode.get(),
                         compatibilityApprovalsEnabled,
-                        justInTimeApprovalsEnabled
+                        justInTimeApprovalsEnabled,
+                        () -> {
+                            try {
+                                editorRepository.captureCheckpoint();
+                            } catch (IOException | RuntimeException error) {
+                                Log.w(TAG, "Could not capture workspace checkpoint: " + error.getClass().getName());
+                            }
+                        }
                     );
                     if (!isCurrentBootstrap(generation)) {
                         return;

@@ -98,6 +98,7 @@ public final class CodexSessionController
     private final CodexReviewMode reviewMode;
     private final String workspacePath;
     private final ConnectionFailureListener connectionFailureListener;
+    private final Runnable beforeTurnStart;
     private final ExecutorService operations = Executors.newSingleThreadExecutor();
     private final ExecutorService turnControls = Executors.newSingleThreadExecutor();
     private final ScheduledThreadPoolExecutor interactiveResponses = newInteractiveResponseExecutor();
@@ -184,6 +185,14 @@ public final class CodexSessionController
         ConnectionFailureListener connectionFailureListener, CodexExecutionMode executionMode,
         CodexReviewMode reviewMode, boolean compatibilityApprovalsEnabled,
         boolean justInTimeApprovalsEnabled) {
+        this(transport, workspacePath, connectionFailureListener, executionMode, reviewMode,
+            compatibilityApprovalsEnabled, justInTimeApprovalsEnabled, null);
+    }
+
+    public CodexSessionController(CodexRpcTransport transport, String workspacePath,
+        ConnectionFailureListener connectionFailureListener, CodexExecutionMode executionMode,
+        CodexReviewMode reviewMode, boolean compatibilityApprovalsEnabled,
+        boolean justInTimeApprovalsEnabled, Runnable beforeTurnStart) {
         if (workspacePath == null || workspacePath.trim().isEmpty()
             || !workspacePath.startsWith("/")) {
             throw new IllegalArgumentException("Workspace path must be absolute");
@@ -194,6 +203,7 @@ public final class CodexSessionController
         );
         this.workspacePath = workspacePath;
         this.connectionFailureListener = connectionFailureListener;
+        this.beforeTurnStart = beforeTurnStart;
         this.reviewMode = reviewMode;
         executionModeId = mode.id;
         permissionProfileId = mode.permissionProfileId;
@@ -1064,6 +1074,7 @@ public final class CodexSessionController
             params.put("additionalContext", attachmentContext);
         }
         try {
+            if (beforeTurnStart != null) { beforeTurnStart.run(); }
             Map<String, Object> result = sendGuard == null
                 ? client.request("turn/start", params, NORMAL_TIMEOUT_MS)
                 : client.requestWithFileGuard(

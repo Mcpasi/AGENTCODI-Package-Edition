@@ -38,6 +38,7 @@ import de.agentcodi.browser.WorkspaceBrowserPage;
 import de.agentcodi.browser.WorkspaceFilePreview;
 import de.agentcodi.runtime.WorkspaceBrowserRepository;
 import de.agentcodi.runtime.WorkspaceEditorRepository;
+import de.agentcodi.editor.WorkspaceEditorDiff;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 import de.agentcodi.editor.WorkspaceEditorException;
 import de.agentcodi.editor.WorkspaceEditorLimits;
@@ -366,7 +367,7 @@ public final class WorkspaceBrowserActivity extends Activity {
                     throws IOException {
                     return editorRepository.save(document, text);
                 }
-            }, new Runnable() {
+            }, (document, previous) -> editorRepository.restore(document, previous), new Runnable() {
                 @Override public void run() { updateControls(); }
             }, new Runnable() {
                 @Override public void run() { prepareExport(); }
@@ -732,7 +733,7 @@ public final class WorkspaceBrowserActivity extends Activity {
         }
         newFileDialog = WorkspaceNewFileDialog.show(this, currentDirectory, editorRepository,
             operations, handler, new WorkspaceNewFileDialog.Listener() {
-                @Override public void onReady(WorkspaceEditorDocument document) { renderEditor(document); }
+                @Override public void onReady(WorkspaceEditorDocument document) { renderEditor(document, null); }
             });
     }
 
@@ -802,8 +803,9 @@ public final class WorkspaceBrowserActivity extends Activity {
                         && preview.getByteCount() <= WorkspaceEditorLimits.MAXIMUM_FILE_BYTES) {
                         try {
                             final WorkspaceEditorDocument document = editorRepository.open(relativePath);
+                            final WorkspaceEditorDiff diff = editorRepository.diff(document);
                             postResult(generation, new Runnable() {
-                                @Override public void run() { renderEditor(document); }
+                                @Override public void run() { renderEditor(document, diff); }
                             });
                             return;
                         } catch (WorkspaceEditorException unsupported) {
@@ -931,8 +933,8 @@ public final class WorkspaceBrowserActivity extends Activity {
         updateControls();
     }
 
-    private void renderEditor(WorkspaceEditorDocument document) {
-        editor.open(document);
+    private void renderEditor(WorkspaceEditorDocument document, WorkspaceEditorDiff diff) {
+        editor.open(document, diff);
         showEditor(document.getRelativePath());
     }
 

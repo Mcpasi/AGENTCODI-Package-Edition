@@ -17,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import de.agentcodi.editor.WorkspaceEditorDiff;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 import de.agentcodi.editor.WorkspaceEditorLimits;
 
@@ -41,6 +42,7 @@ final class WorkspaceEditorView extends LinearLayout {
         void onTextChanged(String text);
         void onSave();
         void onExport();
+        void onRestore();
     }
 
     private final UiTheme theme;
@@ -48,6 +50,7 @@ final class WorkspaceEditorView extends LinearLayout {
     private final TextView statusView;
     private final EditText input;
     private final WorkspaceCodeEditor codeEditor;
+    private final WorkspaceEditorDiffView diffView;
     private final Button saveButton;
     private final ImageButton exportButton;
     private Actions actions;
@@ -61,6 +64,11 @@ final class WorkspaceEditorView extends LinearLayout {
         pathView.setSingleLine(true);
         pathView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         addView(pathView);
+
+        diffView = new WorkspaceEditorDiffView(context, theme, () -> {
+            if (actions != null) { actions.onRestore(); }
+        });
+        theme.addWithTopMargin(this, diffView, 4);
 
         codeEditor = new WorkspaceCodeEditor(context, theme);
         input = codeEditor.input;
@@ -156,6 +164,7 @@ final class WorkspaceEditorView extends LinearLayout {
 
     void clear() {
         binding = true;
+        diffView.bind(null, false);
         codeEditor.setPath("");
         input.setText("");
         input.clearFocus();
@@ -179,6 +188,10 @@ final class WorkspaceEditorView extends LinearLayout {
 
     void dispose() { codeEditor.dispose(); }
 
+    void showDiff(WorkspaceEditorDiff diff, boolean expanded) { diffView.bind(diff, expanded); }
+
+    boolean isDiffExpanded() { return diffView.isExpanded(); }
+
     void showState(int status, boolean error, boolean dirty, boolean busy) {
         if (!getContext().getString(status).contentEquals(statusView.getText())) {
             statusView.setText(status);
@@ -187,5 +200,6 @@ final class WorkspaceEditorView extends LinearLayout {
         input.setEnabled(!busy);
         theme.setEnabled(saveButton, dirty && !busy);
         theme.setEnabled(exportButton, !dirty && !busy);
+        diffView.setRestoreEnabled(!dirty && !busy);
     }
 }

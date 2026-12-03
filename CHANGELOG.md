@@ -1,5 +1,14 @@
 # Package Edition
 
+## 0.2.2 — Package Edition
+
+### Features
+
+- Show a compact, collapsible diff for changed text files in the workspace
+  editor. A local checkpoint taken before the latest Codex turn lets you
+  restore individual files byte for byte. Restoration checks for newer edits
+  and uses no additional dependencies.
+
 ## 0.2.1 — Package Edition
 
 tested and stable

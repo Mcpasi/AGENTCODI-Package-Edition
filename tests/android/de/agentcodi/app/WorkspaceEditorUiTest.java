@@ -20,6 +20,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.TextView;
 
 import de.agentcodi.browser.WorkspaceBrowserArea;
 import de.agentcodi.browser.client.WorkspaceFileBrowser;
@@ -98,7 +99,7 @@ public final class WorkspaceEditorUiTest {
         operations = (ExecutorService) get(activity, "operations");
         set(activity, "repository", browser(WorkspaceBrowserArea.WORKSPACE));
         Constructor<WorkspaceEditorRepository> constructor = WorkspaceEditorRepository.class
-            .getDeclaredConstructor(WorkspaceEditorStore.class);
+            .getDeclaredConstructor(WorkspaceEditorStore.class, Path.class, Path.class);
         constructor.setAccessible(true);
         set(activity, "editorRepository", constructor.newInstance(new WorkspaceEditorStore() {
             @Override public void checkCreate(String path) throws IOException {
@@ -128,11 +129,73 @@ public final class WorkspaceEditorUiTest {
                     throw new WorkspaceEditorException(WorkspaceEditorException.Reason.FILE_CHANGED);
                 }
             }
-        }));
+        }, workspace, WorkspaceLayout.create(activity.getFilesDir()).getState().toPath()
+            .resolve("workspace-editor-checkpoint.zip")));
     }
 
     @After public void close() {
         if (lifecycle != null) { lifecycle.destroy(); }
+    }
+
+    @Test public void showsCollapsibleDiffAndRestoresOnlyTheOpenFile() throws Exception {
+        byte[] previous = "\ufeffprint('vorher')\r\n".getBytes(StandardCharsets.UTF_8);
+        Files.write(workspace.resolve("code.txt"), previous);
+        Path sibling = Files.write(workspace.resolve("sibling.txt"), "previous sibling".getBytes(StandardCharsets.UTF_8));
+        ((WorkspaceEditorRepository) get(activity, "editorRepository")).captureCheckpoint();
+        Files.write(sibling, "changed sibling".getBytes(StandardCharsets.UTF_8));
+        open("print('fehler')\n");
+
+        WorkspaceEditorDiffView panel = (WorkspaceEditorDiffView) get(editorView(), "diffView");
+        Button toggle = (Button) get(panel, "toggle");
+        Button restore = (Button) get(panel, "restore");
+        TextView preview = (TextView) get(panel, "preview");
+        assertEquals(View.VISIBLE, panel.getVisibility());
+        assertEquals(View.GONE, preview.getVisibility());
+        assertEquals(View.GONE, restore.getVisibility());
+        toggle.performClick();
+        assertEquals(View.VISIBLE, preview.getVisibility());
+        assertTrue(preview.getText().toString().contains("-print('vorher')"));
+        assertTrue(preview.getText().toString().contains("+print('fehler')"));
+        toggle.performClick();
+        assertEquals(View.GONE, preview.getVisibility());
+        toggle.performClick();
+
+        input().append("draft");
+        assertFalse("an unsaved draft disables restoration", restore.isEnabled());
+        input().setText("print('fehler')\n");
+        assertTrue(restore.isEnabled());
+        restore.performClick();
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+        drain();
+        assertEquals("print('fehler')\n", diskText());
+
+        restore.performClick();
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        drain();
+        assertArrayEquals(previous, Files.readAllBytes(workspace.resolve("code.txt")));
+        assertEquals("print('vorher')\r\n", input().getText().toString());
+        assertEquals("changed sibling", new String(Files.readAllBytes(sibling), StandardCharsets.UTF_8));
+        assertEquals(View.GONE, panel.getVisibility());
+        assertFalse(saveButton().isEnabled());
+        loadFile();
+        assertEquals("the restored file has no difference on reopening", View.GONE, panel.getVisibility());
+    }
+
+    @Test public void restoreDetectsAFileChangedAfterTheDiffWasOpened() throws Exception {
+        Path file = Files.write(workspace.resolve("code.txt"), "before\n".getBytes(StandardCharsets.UTF_8));
+        ((WorkspaceEditorRepository) get(activity, "editorRepository")).captureCheckpoint();
+        open("reviewed change\n");
+        WorkspaceEditorDiffView panel = (WorkspaceEditorDiffView) get(editorView(), "diffView");
+        ((Button) get(panel, "toggle")).performClick();
+        ((Button) get(panel, "restore")).performClick();
+        Files.write(file, "newer revision\n".getBytes(StandardCharsets.UTF_8));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        drain();
+        assertEquals("newer revision\n", diskText());
+        assertEquals("reviewed change\n", input().getText().toString());
+        assertEquals(activity.getString(R.string.editor_conflict),
+            ((TextView) get(editorView(), "statusView")).getText().toString());
+        assertEquals(View.VISIBLE, ((TextView) get(panel, "preview")).getVisibility());
     }
 
     @Test public void editsAndSavesTheWholeFileThenReloads() throws Exception {
