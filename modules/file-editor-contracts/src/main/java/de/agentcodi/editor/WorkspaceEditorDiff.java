@@ -52,12 +52,14 @@ public final class WorkspaceEditorDiff {
             oldEnd--;
             newEnd--;
         }
-        List<Edit> edits = findEdits(before, after, start, oldEnd - start, newEnd - start);
+        int oldSize = oldEnd - start;
+        int newSize = newEnd - start;
+        List<Edit> edits = findEdits(before, after, start, oldSize, newSize);
         if (edits == null) {
             preview.truncated = true;
-            preview.hunk(before, after, start, Math.min(oldEnd, start + EXCERPT_LINES),
-                start, Math.min(newEnd, start + EXCERPT_LINES));
-            return;
+            // Both excerpts fit within the search bounds, so shared lines can be aligned.
+            edits = findEdits(before, after, start, Math.min(oldSize, EXCERPT_LINES),
+                Math.min(newSize, EXCERPT_LINES));
         }
         int index = 0;
         while (index < edits.size()) {

@@ -9,6 +9,11 @@
   restore individual files byte for byte. Restoration checks for newer edits
   and uses no additional dependencies.
 
+### Fixes
+
+- Fix false addition and deletion markers on matching lines in shortened
+  workspace editor diff previews.
+
 ## 0.2.1 — Package Edition
 
 tested and stable
