@@ -198,6 +198,39 @@ public final class WorkspaceEditorUiTest {
         assertEquals(View.VISIBLE, ((TextView) get(panel, "preview")).getVisibility());
     }
 
+    @Test public void canRestoreAgainAfterSavingAnEditToTheRestoredFile() throws Exception {
+        String previous = "before\n";
+        Files.write(workspace.resolve("code.txt"), previous.getBytes(StandardCharsets.UTF_8));
+        ((WorkspaceEditorRepository) get(activity, "editorRepository")).captureCheckpoint();
+        open("Codex change\n");
+
+        WorkspaceEditorDiffView panel = (WorkspaceEditorDiffView) get(editorView(), "diffView");
+        Button toggle = (Button) get(panel, "toggle");
+        Button restore = (Button) get(panel, "restore");
+        toggle.performClick();
+        restore.performClick();
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        drain();
+        assertEquals(previous, diskText());
+        assertEquals(View.GONE, panel.getVisibility());
+
+        String edit = "manual edit\n";
+        input().setText(edit);
+        saveButton().performClick();
+        drain();
+        assertEquals(edit, diskText());
+        assertEquals("the diff reappears after saving an edit to the restored file",
+            View.VISIBLE, panel.getVisibility());
+
+        toggle.performClick();
+        assertTrue(restore.isEnabled());
+        restore.performClick();
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        drain();
+        assertEquals(previous, diskText());
+        assertEquals(previous, input().getText().toString());
+    }
+
     @Test public void editsAndSavesTheWholeFileThenReloads() throws Exception {
         open("print('before')\n");
         assertEquals(View.VISIBLE, editorView().getVisibility());
