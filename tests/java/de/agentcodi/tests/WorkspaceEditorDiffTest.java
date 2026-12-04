@@ -18,9 +18,10 @@ public final class WorkspaceEditorDiffTest {
         showsBomAndLineEndingChanges();
         alignsEditsAcrossManyUnchangedLines();
         boundsLargePreviewsAndPreservesUnicode();
+        showsChangesAfterALongCommonPrefix();
         keepsUnchangedLinesOutOfTruncatedEdits();
         producesConsistentHunkRangesForRepeatedLines();
-        return 6;
+        return 7;
     }
 
     private static void hidesIdenticalAndNewRevisions() {
@@ -78,6 +79,16 @@ public final class WorkspaceEditorDiffTest {
         TestSupport.assertFalse(clippedLine.getText().codePoints().anyMatch(
             point -> point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE),
             "preview retains valid Unicode at the clipping boundary");
+    }
+
+    private static void showsChangesAfterALongCommonPrefix() {
+        String prefix = new String(new char[300]).replace('\0', 'a');
+        WorkspaceEditorDiff shortened = diff(prefix + "oldValue\n", prefix + "newValue\n");
+        String preview = shortened.getText();
+
+        TestSupport.assertTrue(shortened.isTruncated(), "long lines still use a shortened preview");
+        TestSupport.assertContains(preview, "oldValue", "shortened diff shows the removed value");
+        TestSupport.assertContains(preview, "newValue", "shortened diff shows the added value");
     }
 
     private static void keepsUnchangedLinesOutOfTruncatedEdits() {
