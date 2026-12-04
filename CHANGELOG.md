@@ -2,6 +2,8 @@
 
 ## 0.2.2 — Package Edition
 
+tested and stable
+
 ### Features
 
 - Show a compact, collapsible diff for changed text files in the workspace
