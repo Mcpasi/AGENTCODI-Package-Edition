@@ -54,12 +54,15 @@ public final class WorkspaceEditorDiff {
         }
         int oldSize = oldEnd - start;
         int newSize = newEnd - start;
-        List<Edit> edits = findEdits(before, after, start, oldSize, newSize);
+        List<Edit> edits = findEdits(before, after, start, oldSize, newSize, false);
         if (edits == null) {
             preview.truncated = true;
-            // Both excerpts fit within the search bounds, so shared lines can be aligned.
-            edits = findEdits(before, after, start, Math.min(oldSize, EXCERPT_LINES),
-                Math.min(newSize, EXCERPT_LINES));
+            // End the excerpts at shared context when it crosses either preview boundary.
+            edits = findEdits(before, after, start, oldSize, newSize, true);
+            if (edits == null) {
+                edits = findEdits(before, after, start, Math.min(oldSize, EXCERPT_LINES),
+                    Math.min(newSize, EXCERPT_LINES), false);
+            }
         }
         int index = 0;
         while (index < edits.size()) {
@@ -77,9 +80,10 @@ public final class WorkspaceEditorDiff {
     }
 
     /** Myers search with a bound on both trace size and repeated line comparisons. */
-    private static List<Edit> findEdits(Lines before, Lines after, int start, int oldSize, int newSize) {
-        int limit = Math.min(MAX_EDITS, oldSize + newSize);
-        if (Math.abs(oldSize - newSize) > limit) { return null; }
+    private static List<Edit> findEdits(Lines before, Lines after, int start, int oldSize, int newSize,
+        boolean alignExcerptEnd) {
+        int limit = Math.min(alignExcerptEnd ? 2 * EXCERPT_LINES : MAX_EDITS, oldSize + newSize);
+        if (!alignExcerptEnd && Math.abs(oldSize - newSize) > limit) { return null; }
         int offset = limit + 1;
         int[] furthest = new int[2 * offset + 1];
         List<int[]> trace = new ArrayList<>();
@@ -93,6 +97,9 @@ public final class WorkspaceEditorDiff {
                 int newLine = oldLine - diagonal;
                 while (oldLine < oldSize && newLine < newSize
                     && before.matches(start + oldLine, after, start + newLine)) {
+                    if (alignExcerptEnd && (oldLine >= EXCERPT_LINES || newLine >= EXCERPT_LINES)) {
+                        return backtrack(trace, offset, start, oldLine, newLine);
+                    }
                     if (--remainingMatches == 0) { return null; }
                     oldLine++;
                     newLine++;

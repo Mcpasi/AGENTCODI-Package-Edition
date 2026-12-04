@@ -17,6 +17,8 @@
   lines share the same beginning.
 - Keep changes to long lines visible in the editor diff preview when adjacent
   lines are inserted or removed.
+- Fix false change markers at the boundary of shortened workspace editor diff
+  previews when inserted or deleted lines shift matching lines.
 
 ## 0.2.1 — Package Edition
 
