@@ -19,6 +19,8 @@
   lines are inserted or removed.
 - Fix false change markers at the boundary of shortened workspace editor diff
   previews when inserted or deleted lines shift matching lines.
+- Keep retained lines aligned in shortened editor diffs when a large change
+  consists entirely of insertions or entirely of deletions.
 
 ## 0.2.1 — Package Edition
 

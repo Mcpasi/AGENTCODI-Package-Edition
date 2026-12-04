@@ -33,8 +33,8 @@ public final class WorkspaceEditorDiff {
         boolean bomChanged = previous.hasByteOrderMark() != current.hasByteOrderMark();
         boolean textChanged = !previous.getText().equals(current.getText());
         if (!textChanged && !bomChanged) { return null; }
-        Preview preview = new Preview();
-        if (textChanged) { compare(new Lines(previous.getText()), new Lines(current.getText()), preview); }
+        Preview preview = textChanged ? compare(new Lines(previous.getText()), new Lines(current.getText()))
+            : new Preview();
         return new WorkspaceEditorDiff(previous, preview, bomChanged);
     }
 
@@ -43,7 +43,7 @@ public final class WorkspaceEditorDiff {
     public boolean isBomChanged() { return bomChanged; }
     public boolean isTruncated() { return truncated; }
 
-    private static void compare(Lines before, Lines after, Preview preview) {
+    private static Preview compare(Lines before, Lines after) {
         int start = 0;
         int oldEnd = before.size();
         int newEnd = after.size();
@@ -55,8 +55,10 @@ public final class WorkspaceEditorDiff {
         int oldSize = oldEnd - start;
         int newSize = newEnd - start;
         List<Edit> edits = findEdits(before, after, start, oldSize, newSize, false);
-        if (edits == null) {
-            preview.truncated = true;
+        boolean truncated = edits == null;
+        if (truncated) {
+            Preview oneSided = previewOneSidedEdits(before, after, start, oldEnd, newEnd);
+            if (oneSided != null) { return oneSided; }
             // End the excerpts at shared context when it crosses either preview boundary.
             edits = findEdits(before, after, start, oldSize, newSize, true);
             if (edits == null) {
@@ -64,6 +66,8 @@ public final class WorkspaceEditorDiff {
                     Math.min(newSize, EXCERPT_LINES), false);
             }
         }
+        Preview preview = new Preview();
+        preview.truncated = truncated;
         int index = 0;
         while (index < edits.size()) {
             Edit first = edits.get(index);
@@ -77,6 +81,38 @@ public final class WorkspaceEditorDiff {
                 && edits.get(index).newLine == newEnd);
             preview.hunk(before, after, first.oldLine, oldEnd, first.newLine, newEnd);
         }
+        return preview;
+    }
+
+    /** Match every line in the shorter revision before accepting an insertion- or deletion-only preview. */
+    private static Preview previewOneSidedEdits(Lines before, Lines after, int start, int oldEnd, int newEnd) {
+        if (oldEnd == newEnd) { return null; }
+        boolean added = oldEnd < newEnd;
+        Lines shorter = added ? before : after;
+        Lines longer = added ? after : before;
+        int shorterEnd = Math.min(oldEnd, newEnd);
+        int longerEnd = Math.max(oldEnd, newEnd);
+        Preview preview = new Preview();
+        int editStart = start;
+        for (int retainedLine = start; retainedLine <= shorterEnd; retainedLine++) {
+            int nextMatch = longerEnd;
+            if (retainedLine < shorterEnd) {
+                nextMatch = editStart;
+                while (nextMatch < longerEnd && !shorter.matches(retainedLine, longer, nextMatch)) {
+                    nextMatch++;
+                }
+                if (nextMatch == longerEnd) { return null; }
+            }
+            if (editStart < nextMatch) {
+                if (added) {
+                    preview.hunk(before, after, retainedLine, retainedLine, editStart, nextMatch);
+                } else {
+                    preview.hunk(before, after, editStart, nextMatch, retainedLine, retainedLine);
+                }
+            }
+            editStart = nextMatch + 1;
+        }
+        return preview;
     }
 
     /** Myers search with a bound on both trace size and repeated line comparisons. */
