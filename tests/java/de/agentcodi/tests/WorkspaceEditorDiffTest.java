@@ -24,7 +24,8 @@ public final class WorkspaceEditorDiffTest {
         preservesUnicodeAndLineEndingsInShiftedExcerpts();
         keepsUnchangedLinesOutOfTruncatedEdits();
         producesConsistentHunkRangesForRepeatedLines();
-        return 9;
+        showsNoDeletionsForTruncatedInsertions();
+        return 10;
     }
 
     private static void hidesIdenticalAndNewRevisions() {
@@ -149,6 +150,21 @@ public final class WorkspaceEditorDiffTest {
                 TestSupport.assertEquals(after, applyHunks(before, diff.getText()), "hunks reconstruct new lines");
             }
         }
+    }
+
+    private static void showsNoDeletionsForTruncatedInsertions() {
+        StringBuilder existing = new StringBuilder();
+        for (int line = 1; line <= 32; line++) {
+            existing.append("existing line ").append(line).append('\n');
+        }
+        String before = existing.toString();
+        String after = "inserted heading\n" + before + String.join("", Collections.nCopies(130, "appended line\n"));
+
+        WorkspaceEditorDiff shortened = diff(before, after);
+        String preview = shortened.getText();
+        TestSupport.assertTrue(shortened.isTruncated(), "large insertion uses a shortened preview");
+        TestSupport.assertContains(preview, "\n+inserted heading\n", "the inserted heading is visible");
+        TestSupport.assertFalse(preview.contains("\n-"), "the insertion-only preview reports deleted lines\n" + preview);
     }
 
     private static String randomLines(Random random) {
