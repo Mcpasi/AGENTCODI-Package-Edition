@@ -733,7 +733,7 @@ public final class WorkspaceBrowserActivity extends Activity {
         }
         newFileDialog = WorkspaceNewFileDialog.show(this, currentDirectory, editorRepository,
             operations, handler, new WorkspaceNewFileDialog.Listener() {
-                @Override public void onReady(WorkspaceEditorDocument document) { renderEditor(document, null); }
+                @Override public void onReady(WorkspaceEditorDocument document) { renderEditor(document, null, null); }
             });
     }
 
@@ -803,9 +803,10 @@ public final class WorkspaceBrowserActivity extends Activity {
                         && preview.getByteCount() <= WorkspaceEditorLimits.MAXIMUM_FILE_BYTES) {
                         try {
                             final WorkspaceEditorDocument document = editorRepository.open(relativePath);
-                            final WorkspaceEditorDiff diff = editorRepository.diff(document);
+                            final WorkspaceEditorDocument checkpoint = editorRepository.checkpointRevision(relativePath);
+                            final WorkspaceEditorDiff diff = WorkspaceEditorDiff.between(checkpoint, document);
                             postResult(generation, new Runnable() {
-                                @Override public void run() { renderEditor(document, diff); }
+                                @Override public void run() { renderEditor(document, checkpoint, diff); }
                             });
                             return;
                         } catch (WorkspaceEditorException unsupported) {
@@ -933,8 +934,9 @@ public final class WorkspaceBrowserActivity extends Activity {
         updateControls();
     }
 
-    private void renderEditor(WorkspaceEditorDocument document, WorkspaceEditorDiff diff) {
-        editor.open(document, diff);
+    private void renderEditor(WorkspaceEditorDocument document, WorkspaceEditorDocument checkpoint,
+        WorkspaceEditorDiff diff) {
+        editor.open(document, checkpoint, diff);
         showEditor(document.getRelativePath());
     }
 

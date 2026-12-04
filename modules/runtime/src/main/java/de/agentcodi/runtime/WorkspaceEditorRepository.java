@@ -2,7 +2,6 @@ package de.agentcodi.runtime;
 
 import android.content.Context;
 
-import de.agentcodi.editor.WorkspaceEditorDiff;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 import de.agentcodi.editor.WorkspaceEditorException;
 import de.agentcodi.editor.WorkspaceEditorLimits;
@@ -89,9 +88,9 @@ public final class WorkspaceEditorRepository {
 
     public void captureCheckpoint() throws IOException { checkpoint.capture(); }
 
-    public WorkspaceEditorDiff diff(WorkspaceEditorDocument document) {
+    public WorkspaceEditorDocument checkpointRevision(String relativePath) {
         try {
-            return WorkspaceEditorDiff.between(checkpoint.previous(document.getRelativePath()), document);
+            return checkpoint.previous(relativePath);
         } catch (IOException | SecurityException unavailable) {
             return null;
         }

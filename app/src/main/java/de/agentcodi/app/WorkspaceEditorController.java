@@ -32,15 +32,18 @@ final class WorkspaceEditorController {
         final SaveOperation pendingSave;
         final int failure;
         final WorkspaceEditorView.Position position;
+        final WorkspaceEditorDocument checkpoint;
         final WorkspaceEditorDiff diff;
         final boolean diffExpanded;
 
         RetainedState(WorkspaceEditorSession session, SaveOperation pendingSave, int failure,
-            WorkspaceEditorView.Position position, WorkspaceEditorDiff diff, boolean diffExpanded) {
+            WorkspaceEditorView.Position position, WorkspaceEditorDocument checkpoint,
+            WorkspaceEditorDiff diff, boolean diffExpanded) {
             this.session = session;
             this.pendingSave = pendingSave;
             this.failure = failure;
             this.position = position;
+            this.checkpoint = checkpoint;
             this.diff = diff;
             this.diffExpanded = diffExpanded;
         }
@@ -81,6 +84,7 @@ final class WorkspaceEditorController {
     private final Restorer restorer;
     private final Runnable stateChanged;
     private WorkspaceEditorSession session;
+    private WorkspaceEditorDocument checkpoint;
     private WorkspaceEditorDiff diff;
     private SaveOperation pendingSave;
     private AlertDialog leaveDialog;
@@ -121,9 +125,10 @@ final class WorkspaceEditorController {
     boolean isSaving() { return saving; }
     boolean isNewFile() { return session != null && session.getDocument().isNewFile(); }
 
-    void open(WorkspaceEditorDocument document, WorkspaceEditorDiff diff) {
+    void open(WorkspaceEditorDocument document, WorkspaceEditorDocument checkpoint, WorkspaceEditorDiff diff) {
         close();
         session = new WorkspaceEditorSession(document);
+        this.checkpoint = checkpoint;
         this.diff = diff;
         view.bind(document);
         view.showDiff(diff, false);
@@ -136,6 +141,7 @@ final class WorkspaceEditorController {
         if (pendingSave != null) { pendingSave.completion = null; pendingSave = null; }
         saving = false;
         session = null;
+        checkpoint = null;
         diff = null;
         failure = 0;
         view.clear();
@@ -145,12 +151,13 @@ final class WorkspaceEditorController {
 
     RetainedState retain() {
         return session == null ? null : new RetainedState(
-            session, pendingSave, failure, view.capturePosition(), diff, view.isDiffExpanded());
+            session, pendingSave, failure, view.capturePosition(), checkpoint, diff, view.isDiffExpanded());
     }
 
     void restore(RetainedState retained, Runnable continuation) {
         close();
         session = retained.session;
+        checkpoint = retained.checkpoint;
         diff = retained.diff;
         failure = retained.failure;
         pendingSave = retained.pendingSave;
@@ -216,7 +223,7 @@ final class WorkspaceEditorController {
     private void persist(Runnable afterSave, final WorkspaceEditorDocument previous) {
         final WorkspaceEditorDocument document = session.getDocument();
         final String text = session.getText();
-        final WorkspaceEditorDiff selectedDiff = diff;
+        final WorkspaceEditorDocument selectedCheckpoint = checkpoint;
         final Saver selectedSaver = saver;
         final Restorer selectedRestorer = restorer;
         final boolean restoring = previous != null;
@@ -236,8 +243,7 @@ final class WorkspaceEditorController {
                     try {
                         final WorkspaceEditorDocument saved = restoring
                             ? selectedRestorer.restore(document, previous) : selectedSaver.save(document, text);
-                        final WorkspaceEditorDiff updated = restoring || selectedDiff == null ? null
-                            : WorkspaceEditorDiff.between(selectedDiff.getPrevious(), saved);
+                        final WorkspaceEditorDiff updated = WorkspaceEditorDiff.between(selectedCheckpoint, saved);
                         resultHandler.post(() -> operation.finish(saved, updated, 0));
                     } catch (IOException | RuntimeException error) {
                         final int message = errorMessage(error, fallback);
