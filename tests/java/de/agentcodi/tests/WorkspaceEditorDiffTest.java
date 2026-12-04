@@ -20,10 +20,11 @@ public final class WorkspaceEditorDiffTest {
         alignsEditsAcrossManyUnchangedLines();
         boundsLargePreviewsAndPreservesUnicode();
         showsChangesAfterALongCommonPrefix();
+        showsLongLineChangesAfterAnAdjacentInsertion();
         preservesUnicodeAndLineEndingsInShiftedExcerpts();
         keepsUnchangedLinesOutOfTruncatedEdits();
         producesConsistentHunkRangesForRepeatedLines();
-        return 8;
+        return 9;
     }
 
     private static void hidesIdenticalAndNewRevisions() {
@@ -91,6 +92,15 @@ public final class WorkspaceEditorDiffTest {
         TestSupport.assertTrue(shortened.isTruncated(), "long lines still use a shortened preview");
         TestSupport.assertContains(preview, "oldValue", "shortened diff shows the removed value");
         TestSupport.assertContains(preview, "newValue", "shortened diff shows the added value");
+    }
+
+    private static void showsLongLineChangesAfterAnAdjacentInsertion() {
+        String prefix = String.join("", Collections.nCopies(300, "a"));
+        String preview = diff(prefix + "oldValue\n", "inserted line\n" + prefix + "newValue\n").getText();
+
+        TestSupport.assertContains(preview, "\n+inserted line\n", "the inserted line is visible");
+        TestSupport.assertContains(preview, "oldValue", "the shortened diff shows the removed value after an insertion");
+        TestSupport.assertContains(preview, "newValue", "the shortened diff shows the added value after an insertion");
     }
 
     private static void preservesUnicodeAndLineEndingsInShiftedExcerpts() {
