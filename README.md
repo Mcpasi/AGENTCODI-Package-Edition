@@ -8,7 +8,7 @@
 
 ![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)
 ![Architecture](https://img.shields.io/badge/Architecture-ARM64-555555)
-![Version](https://img.shields.io/badge/Version-0.2.1-blue)
+![Version](https://img.shields.io/badge/Version-0.2.2-blue)
 ![Status](https://img.shields.io/badge/Status-tested%20and%20stable-brightgreen)
 ![License](https://img.shields.io/badge/License-Apache%202.0-blue)
 [![XERJ Corpus Hub contributor](https://hub.xerj.org/contributors/Mcpasi/badge.svg)](https://hub.xerj.org/contributors/Mcpasi)
@@ -59,7 +59,7 @@ You'll need **Android 10 or newer**, an **ARM64 (arm64-v8a) device** and an inte
 
 ## Get started
 
-1. For an Arch integration build, download the APK from a successful **APK** or **APK Release** Actions run on `main`. The [published 0.1.6 release](https://github.com/Mcpasi/AGENTCODI-Package-Edition/releases/tag/v.0.1.6.package.3) uses the previous APT environment.
+1. For an Arch integration build, Download the release APK [Download](https://github.com/Mcpasi/AGENTCODI-Package-Edition/releases); every release APK is tested before publication, though error-free operation is not guaranteed. Issues can be reported via the issue tracker.
 2. Open the APK on your device and install it. If Android asks, allow installation from the app you used to download or open the file.
 3. In an Arch integration build, open **Terminal** and choose **Arch installieren / fortsetzen**. The first download is about 791 MiB; allow at least 5 GiB of free internal storage. Then open **Settings** and tap **Start Codex runtime**. You can also use terminal sessions without Codex.
 4. In **Settings**, choose **Sign in with ChatGPT** and complete the sign-in in your browser, or enter an OpenAI API key using the account controls.
