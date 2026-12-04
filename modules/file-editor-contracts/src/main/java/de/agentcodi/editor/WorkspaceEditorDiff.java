@@ -160,6 +160,13 @@ public final class WorkspaceEditorDiff {
 
         int size() { return offsets.length - 1; }
 
+        int contentEnd(int line) {
+            int start = offsets[line];
+            int end = offsets[line + 1];
+            while (end > start && (text.charAt(end - 1) == '\r' || text.charAt(end - 1) == '\n')) { end--; }
+            return end;
+        }
+
         boolean matches(int index, Lines other, int otherIndex) {
             int length = offsets[index + 1] - offsets[index];
             return length == other.offsets[otherIndex + 1] - other.offsets[otherIndex]
@@ -185,23 +192,60 @@ public final class WorkspaceEditorDiff {
                 .append(" +").append(newCount == 0 ? newStart : newStart + 1).append(',').append(newCount)
                 .append(" @@\n");
             lines += 1 + oldVisible + newVisible;
-            appendLines(before, oldStart, oldStart + oldVisible, '-');
-            appendLines(after, newStart, newStart + newVisible, '+');
+
+            int[] offsets = new int[Math.min(oldVisible, newVisible)];
+            for (int line = 0; line < offsets.length; line++) {
+                offsets[line] = previewOffset(before, oldStart + line, after, newStart + line);
+            }
+            appendLines(before, oldStart, oldVisible, '-', offsets);
+            appendLines(after, newStart, newVisible, '+', offsets);
         }
 
-        private void appendLines(Lines source, int first, int last, char marker) {
-            for (int line = first; line < last; line++) {
+        private static int previewOffset(Lines before, int oldLine, Lines after, int newLine) {
+            int oldStart = before.offsets[oldLine];
+            int newStart = after.offsets[newLine];
+            int oldEnd = before.contentEnd(oldLine);
+            int newEnd = after.contentEnd(newLine);
+            int oldShownEnd = clipEnd(before.text, oldEnd, oldStart + MAX_LINE_CHARACTERS);
+            int newShownEnd = clipEnd(after.text, newEnd, newStart + MAX_LINE_CHARACTERS);
+            if (oldShownEnd == oldEnd && newShownEnd == newEnd) { return 0; }
+
+            int oldLength = oldEnd - oldStart;
+            int newLength = newEnd - newStart;
+            int common = 0;
+            int shorterLength = Math.min(oldLength, newLength);
+            while (common < shorterLength
+                && before.text.charAt(oldStart + common) == after.text.charAt(newStart + common)) { common++; }
+            boolean hidesOldChange = oldShownEnd < oldEnd && common >= oldShownEnd - oldStart;
+            boolean hidesNewChange = newShownEnd < newEnd && common >= newShownEnd - newStart;
+            if (common == Math.max(oldLength, newLength) || (!hidesOldChange && !hidesNewChange)) { return 0; }
+
+            // Keep shared context before the first change in both versions.
+            int offset = common - MAX_LINE_CHARACTERS / 2;
+            if (Character.isLowSurrogate(before.text.charAt(oldStart + offset))) { offset--; }
+            return offset;
+        }
+
+        private static int clipEnd(String source, int contentEnd, int limit) {
+            if (limit >= contentEnd) { return contentEnd; }
+            return Character.isHighSurrogate(source.charAt(limit - 1)) ? limit - 1 : limit;
+        }
+
+        private void appendLines(Lines source, int first, int count, char marker, int[] offsets) {
+            for (int index = 0; index < count; index++) {
+                int line = first + index;
                 int start = source.offsets[line];
                 int end = source.offsets[line + 1];
-                int contentEnd = end;
-                while (contentEnd > start && (source.text.charAt(contentEnd - 1) == '\r'
-                    || source.text.charAt(contentEnd - 1) == '\n')) { contentEnd--; }
-                int shownEnd = Math.min(contentEnd, start + MAX_LINE_CHARACTERS);
-                if (shownEnd < contentEnd && Character.isHighSurrogate(source.text.charAt(shownEnd - 1))) {
-                    shownEnd--;
-                }
-                text.append(marker).append(source.text, start, shownEnd);
-                if (shownEnd < contentEnd) { text.append('…'); truncated = true; }
+                int contentEnd = source.contentEnd(line);
+                int shownStart = start + (index < offsets.length ? offsets[index] : 0);
+                boolean leadingOmitted = shownStart > start;
+                int limit = shownStart + MAX_LINE_CHARACTERS - (leadingOmitted ? 1 : 0);
+                int shownEnd = clipEnd(source.text, contentEnd, limit);
+                text.append(marker);
+                if (leadingOmitted) { text.append('…'); }
+                text.append(source.text, shownStart, shownEnd);
+                if (shownEnd < contentEnd) { text.append('…'); }
+                truncated |= leadingOmitted || shownEnd < contentEnd;
                 if (contentEnd < end && source.text.charAt(contentEnd) == '\r') {
                     text.append(end - contentEnd == 2 ? " ␍␊" : " ␍");
                 }

@@ -13,6 +13,8 @@
 
 - Fix false addition and deletion markers on matching lines in shortened
   workspace editor diff previews.
+- Keep changes visible in shortened workspace editor diff previews when long
+  lines share the same beginning.
 
 ## 0.2.1 — Package Edition
 

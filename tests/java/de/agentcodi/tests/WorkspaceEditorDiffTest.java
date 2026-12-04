@@ -4,6 +4,7 @@ import de.agentcodi.editor.WorkspaceEditorDiff;
 import de.agentcodi.editor.WorkspaceEditorDocument;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,9 +20,10 @@ public final class WorkspaceEditorDiffTest {
         alignsEditsAcrossManyUnchangedLines();
         boundsLargePreviewsAndPreservesUnicode();
         showsChangesAfterALongCommonPrefix();
+        preservesUnicodeAndLineEndingsInShiftedExcerpts();
         keepsUnchangedLinesOutOfTruncatedEdits();
         producesConsistentHunkRangesForRepeatedLines();
-        return 7;
+        return 8;
     }
 
     private static void hidesIdenticalAndNewRevisions() {
@@ -89,6 +91,22 @@ public final class WorkspaceEditorDiffTest {
         TestSupport.assertTrue(shortened.isTruncated(), "long lines still use a shortened preview");
         TestSupport.assertContains(preview, "oldValue", "shortened diff shows the removed value");
         TestSupport.assertContains(preview, "newValue", "shortened diff shows the added value");
+    }
+
+    private static void preservesUnicodeAndLineEndingsInShiftedExcerpts() {
+        String emoji = String.join("", Collections.nCopies(160, "🐱"));
+        String prefix = emoji + " ";
+        WorkspaceEditorDiff shortened = diff(prefix + "oldValue " + emoji + "\r\n", prefix + "newValue " + emoji);
+        String preview = shortened.getText();
+
+        TestSupport.assertContains(preview, "\n-…", "removed line marks omitted leading text");
+        TestSupport.assertContains(preview, "\n+…", "added line marks omitted leading text");
+        TestSupport.assertContains(preview, "… ␍␊\n", "removed line shows its CRLF after the omitted suffix");
+        TestSupport.assertContains(preview, "…\n\\ No newline at end of file\n",
+            "added line still shows that its final newline is missing");
+        TestSupport.assertFalse(preview.codePoints().anyMatch(
+            point -> point >= Character.MIN_SURROGATE && point <= Character.MAX_SURROGATE),
+            "both clipping boundaries preserve complete Unicode code points");
     }
 
     private static void keepsUnchangedLinesOutOfTruncatedEdits() {
