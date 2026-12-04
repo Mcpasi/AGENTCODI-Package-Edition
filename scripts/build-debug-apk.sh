@@ -521,6 +521,8 @@ UNSIGNED_APK="$WORK_DIR/unsigned.apk"
 env LD_LIBRARY_PATH="$AAPT2_LIBRARY_PATH" "$AAPT2_BIN" link -o "$UNSIGNED_APK" --manifest "$PROJECT_ROOT/app/src/main/AndroidManifest.xml" --java "$GENERATED_JAVA" --custom-package de.agentcodi.app --extra-packages de.archterminal:com.termux.view --min-sdk-version "$MIN_SDK" --target-sdk-version "$TARGET_SDK" --version-code "$VERSION_CODE" --version-name "$APP_VERSION" -I "$ANDROID_JAR" "$COMPILED_RESOURCES"
 
 echo "Compiling isolated Java modules..."
+# javac uses the SDK's compile-only signatures to emit Java 8 lambdas.
+ANDROID_BOOTCLASSPATH="$ANDROID_JAR:$PROJECT_ROOT/third_party/android-lambda-stubs/core-lambda-stubs.jar"
 CORE_CLASSES="$CLASSES_ROOT/core"
 ANDROID_FREEDOM_CLASSES="$CLASSES_ROOT/android-freedom"
 REVIEW_MODE_CLASSES="$CLASSES_ROOT/review-mode"
@@ -562,88 +564,88 @@ mkdir -p \
   "$APP_CLASSES"
 
 find "$PROJECT_ROOT/modules/core/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/core-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$CORE_CLASSES" @"$WORK_DIR/core-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$CORE_CLASSES" @"$WORK_DIR/core-sources.txt"
 CORE_JAR="$JARS_ROOT/core.jar"
 "$JAR" cf "$CORE_JAR" -C "$CORE_CLASSES" .
 
 find "$PROJECT_ROOT/modules/android-freedom/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/android-freedom-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR" -d "$ANDROID_FREEDOM_CLASSES" @"$WORK_DIR/android-freedom-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR" -d "$ANDROID_FREEDOM_CLASSES" @"$WORK_DIR/android-freedom-sources.txt"
 ANDROID_FREEDOM_JAR="$JARS_ROOT/android-freedom.jar"
 "$JAR" cf "$ANDROID_FREEDOM_JAR" -C "$ANDROID_FREEDOM_CLASSES" .
 
 find "$PROJECT_ROOT/modules/review-mode/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/review-mode-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR" -d "$REVIEW_MODE_CLASSES" @"$WORK_DIR/review-mode-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR" -d "$REVIEW_MODE_CLASSES" @"$WORK_DIR/review-mode-sources.txt"
 REVIEW_MODE_JAR="$JARS_ROOT/review-mode.jar"
 "$JAR" cf "$REVIEW_MODE_JAR" -C "$REVIEW_MODE_CLASSES" .
 
 
 find "$PROJECT_ROOT/modules/compatibility-mode/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/compatibility-mode-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR" -d "$COMPATIBILITY_MODE_CLASSES" @"$WORK_DIR/compatibility-mode-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR" -d "$COMPATIBILITY_MODE_CLASSES" @"$WORK_DIR/compatibility-mode-sources.txt"
 COMPATIBILITY_MODE_JAR="$JARS_ROOT/compatibility-mode.jar"
 "$JAR" cf "$COMPATIBILITY_MODE_JAR" -C "$COMPATIBILITY_MODE_CLASSES" .
 
 find "$PROJECT_ROOT/modules/storage/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/storage-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$STORAGE_CLASSES" @"$WORK_DIR/storage-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$STORAGE_CLASSES" @"$WORK_DIR/storage-sources.txt"
 STORAGE_JAR="$JARS_ROOT/storage.jar"
 "$JAR" cf "$STORAGE_JAR" -C "$STORAGE_CLASSES" .
 
 find "$PROJECT_ROOT/modules/file-browser-contracts/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/file-browser-contracts-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$FILE_BROWSER_CONTRACTS_CLASSES" @"$WORK_DIR/file-browser-contracts-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$FILE_BROWSER_CONTRACTS_CLASSES" @"$WORK_DIR/file-browser-contracts-sources.txt"
 FILE_BROWSER_CONTRACTS_JAR="$JARS_ROOT/file-browser-contracts.jar"
 "$JAR" cf "$FILE_BROWSER_CONTRACTS_JAR" -C "$FILE_BROWSER_CONTRACTS_CLASSES" .
 
 find "$PROJECT_ROOT/modules/file-browser-client/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/file-browser-client-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$STORAGE_JAR:$FILE_BROWSER_CONTRACTS_JAR" -d "$FILE_BROWSER_CLIENT_CLASSES" @"$WORK_DIR/file-browser-client-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$STORAGE_JAR:$FILE_BROWSER_CONTRACTS_JAR" -d "$FILE_BROWSER_CLIENT_CLASSES" @"$WORK_DIR/file-browser-client-sources.txt"
 FILE_BROWSER_CLIENT_JAR="$JARS_ROOT/file-browser-client.jar"
 "$JAR" cf "$FILE_BROWSER_CLIENT_JAR" -C "$FILE_BROWSER_CLIENT_CLASSES" .
 
 find "$PROJECT_ROOT/modules/file-editor-contracts/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/file-editor-contracts-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$FILE_EDITOR_CONTRACTS_CLASSES" @"$WORK_DIR/file-editor-contracts-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$FILE_EDITOR_CONTRACTS_CLASSES" @"$WORK_DIR/file-editor-contracts-sources.txt"
 FILE_EDITOR_CONTRACTS_JAR="$JARS_ROOT/file-editor-contracts.jar"
 "$JAR" cf "$FILE_EDITOR_CONTRACTS_JAR" -C "$FILE_EDITOR_CONTRACTS_CLASSES" .
 
 find "$PROJECT_ROOT/modules/file-editor-client/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/file-editor-client-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$FILE_EDITOR_CONTRACTS_JAR" -d "$FILE_EDITOR_CLIENT_CLASSES" @"$WORK_DIR/file-editor-client-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$FILE_EDITOR_CONTRACTS_JAR" -d "$FILE_EDITOR_CLIENT_CLASSES" @"$WORK_DIR/file-editor-client-sources.txt"
 FILE_EDITOR_CLIENT_JAR="$JARS_ROOT/file-editor-client.jar"
 "$JAR" cf "$FILE_EDITOR_CLIENT_JAR" -C "$FILE_EDITOR_CLIENT_CLASSES" .
 
 find "$PROJECT_ROOT/modules/file-editor-syntax-java/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/file-editor-syntax-java-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$FILE_EDITOR_JAVA_SYNTAX_CLASSES" @"$WORK_DIR/file-editor-syntax-java-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$FILE_EDITOR_JAVA_SYNTAX_CLASSES" @"$WORK_DIR/file-editor-syntax-java-sources.txt"
 FILE_EDITOR_JAVA_SYNTAX_JAR="$JARS_ROOT/file-editor-syntax-java.jar"
 "$JAR" cf "$FILE_EDITOR_JAVA_SYNTAX_JAR" -C "$FILE_EDITOR_JAVA_SYNTAX_CLASSES" .
 
 find "$PROJECT_ROOT/modules/file-editor-syntax/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/file-editor-syntax-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR:$PROJECT_ROOT/third_party/android-lambda-stubs/core-lambda-stubs.jar" -classpath "$FILE_EDITOR_JAVA_SYNTAX_JAR" -d "$FILE_EDITOR_SYNTAX_CLASSES" @"$WORK_DIR/file-editor-syntax-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$FILE_EDITOR_JAVA_SYNTAX_JAR" -d "$FILE_EDITOR_SYNTAX_CLASSES" @"$WORK_DIR/file-editor-syntax-sources.txt"
 FILE_EDITOR_SYNTAX_JAR="$JARS_ROOT/file-editor-syntax.jar"
 "$JAR" cf "$FILE_EDITOR_SYNTAX_JAR" -C "$FILE_EDITOR_SYNTAX_CLASSES" .
 
 find "$PROJECT_ROOT/modules/import-contracts/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/import-contracts-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$IMPORT_CONTRACTS_CLASSES" @"$WORK_DIR/import-contracts-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$IMPORT_CONTRACTS_CLASSES" @"$WORK_DIR/import-contracts-sources.txt"
 IMPORT_CONTRACTS_JAR="$JARS_ROOT/import-contracts.jar"
 "$JAR" cf "$IMPORT_CONTRACTS_JAR" -C "$IMPORT_CONTRACTS_CLASSES" .
 
 find "$PROJECT_ROOT/modules/import-client/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/import-client-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR:$STORAGE_JAR:$IMPORT_CONTRACTS_JAR" -d "$IMPORT_CLIENT_CLASSES" @"$WORK_DIR/import-client-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR:$STORAGE_JAR:$IMPORT_CONTRACTS_JAR" -d "$IMPORT_CLIENT_CLASSES" @"$WORK_DIR/import-client-sources.txt"
 IMPORT_CLIENT_JAR="$JARS_ROOT/import-client.jar"
 "$JAR" cf "$IMPORT_CLIENT_JAR" -C "$IMPORT_CLIENT_CLASSES" .
 
 find "$PROJECT_ROOT/modules/mcp-contracts/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/mcp-contracts-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$MCP_CONTRACTS_CLASSES" @"$WORK_DIR/mcp-contracts-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$MCP_CONTRACTS_CLASSES" @"$WORK_DIR/mcp-contracts-sources.txt"
 MCP_CONTRACTS_JAR="$JARS_ROOT/mcp-contracts.jar"
 "$JAR" cf "$MCP_CONTRACTS_JAR" -C "$MCP_CONTRACTS_CLASSES" .
 
 find "$PROJECT_ROOT/modules/mcp-client/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/mcp-client-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR:$MCP_CONTRACTS_JAR" -d "$MCP_CLIENT_CLASSES" @"$WORK_DIR/mcp-client-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR:$MCP_CONTRACTS_JAR" -d "$MCP_CLIENT_CLASSES" @"$WORK_DIR/mcp-client-sources.txt"
 MCP_CLIENT_JAR="$JARS_ROOT/mcp-client.jar"
 "$JAR" cf "$MCP_CLIENT_JAR" -C "$MCP_CLIENT_CLASSES" .
 
 find "$PROJECT_ROOT/modules/connector-contracts/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/connector-contracts-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -d "$CONNECTOR_CONTRACTS_CLASSES" @"$WORK_DIR/connector-contracts-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -d "$CONNECTOR_CONTRACTS_CLASSES" @"$WORK_DIR/connector-contracts-sources.txt"
 CONNECTOR_CONTRACTS_JAR="$JARS_ROOT/connector-contracts.jar"
 "$JAR" cf "$CONNECTOR_CONTRACTS_JAR" -C "$CONNECTOR_CONTRACTS_CLASSES" .
 
 find "$PROJECT_ROOT/modules/connector-client/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/connector-client-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR:$CONNECTOR_CONTRACTS_JAR" -d "$CONNECTOR_CLIENT_CLASSES" @"$WORK_DIR/connector-client-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR:$CONNECTOR_CONTRACTS_JAR" -d "$CONNECTOR_CLIENT_CLASSES" @"$WORK_DIR/connector-client-sources.txt"
 CONNECTOR_CLIENT_JAR="$JARS_ROOT/connector-client.jar"
 "$JAR" cf "$CONNECTOR_CLIENT_JAR" -C "$CONNECTOR_CLIENT_CLASSES" .
 
@@ -656,17 +658,17 @@ find "$ARCH_SOURCE/app/src/main/java" \
   "$PROJECT_ROOT/modules/arch-integration/src/main/java" \
   "$GENERATED_JAVA/de/archterminal" "$GENERATED_JAVA/com/termux/view" \
   -type f -name '*.java' -print | sort > "$WORK_DIR/arch-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR:$PROJECT_ROOT/third_party/android-lambda-stubs/core-lambda-stubs.jar" -classpath "$STORAGE_JAR:$ARCH_ANNOTATIONS_JAR" -d "$ARCH_CLASSES" @"$WORK_DIR/arch-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$STORAGE_JAR:$ARCH_ANNOTATIONS_JAR" -d "$ARCH_CLASSES" @"$WORK_DIR/arch-sources.txt"
 ARCH_JAR="$JARS_ROOT/arch-terminal.jar"
 "$JAR" cf "$ARCH_JAR" -C "$ARCH_CLASSES" .
 
 find "$PROJECT_ROOT/modules/runtime/src/main/java" -type f -name '*.java' -print | sort > "$WORK_DIR/runtime-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR:$REVIEW_MODE_JAR:$COMPATIBILITY_MODE_JAR:$STORAGE_JAR:$FILE_BROWSER_CONTRACTS_JAR:$FILE_BROWSER_CLIENT_JAR:$FILE_EDITOR_CONTRACTS_JAR:$FILE_EDITOR_CLIENT_JAR:$IMPORT_CONTRACTS_JAR:$IMPORT_CLIENT_JAR:$MCP_CONTRACTS_JAR:$MCP_CLIENT_JAR:$CONNECTOR_CONTRACTS_JAR:$CONNECTOR_CLIENT_JAR:$ARCH_JAR" -d "$RUNTIME_CLASSES" @"$WORK_DIR/runtime-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR:$REVIEW_MODE_JAR:$COMPATIBILITY_MODE_JAR:$STORAGE_JAR:$FILE_BROWSER_CONTRACTS_JAR:$FILE_BROWSER_CLIENT_JAR:$FILE_EDITOR_CONTRACTS_JAR:$FILE_EDITOR_CLIENT_JAR:$IMPORT_CONTRACTS_JAR:$IMPORT_CLIENT_JAR:$MCP_CONTRACTS_JAR:$MCP_CLIENT_JAR:$CONNECTOR_CONTRACTS_JAR:$CONNECTOR_CLIENT_JAR:$ARCH_JAR" -d "$RUNTIME_CLASSES" @"$WORK_DIR/runtime-sources.txt"
 RUNTIME_JAR="$JARS_ROOT/runtime.jar"
 "$JAR" cf "$RUNTIME_JAR" -C "$RUNTIME_CLASSES" .
 
 find "$PROJECT_ROOT/app/src/main/java" "$GENERATED_JAVA/de/agentcodi/app" -type f -name '*.java' -print | sort > "$WORK_DIR/app-sources.txt"
-"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" -classpath "$CORE_JAR:$ANDROID_FREEDOM_JAR:$REVIEW_MODE_JAR:$COMPATIBILITY_MODE_JAR:$STORAGE_JAR:$FILE_BROWSER_CONTRACTS_JAR:$FILE_EDITOR_CONTRACTS_JAR:$FILE_EDITOR_SYNTAX_JAR:$IMPORT_CONTRACTS_JAR:$MCP_CONTRACTS_JAR:$MCP_CLIENT_JAR:$CONNECTOR_CONTRACTS_JAR:$CONNECTOR_CLIENT_JAR:$RUNTIME_JAR:$ARCH_JAR" -d "$APP_CLASSES" @"$WORK_DIR/app-sources.txt"
+"$JAVAC" -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_BOOTCLASSPATH" -classpath "$CORE_JAR:$ANDROID_FREEDOM_JAR:$REVIEW_MODE_JAR:$COMPATIBILITY_MODE_JAR:$STORAGE_JAR:$FILE_BROWSER_CONTRACTS_JAR:$FILE_EDITOR_CONTRACTS_JAR:$FILE_EDITOR_SYNTAX_JAR:$IMPORT_CONTRACTS_JAR:$MCP_CONTRACTS_JAR:$MCP_CLIENT_JAR:$CONNECTOR_CONTRACTS_JAR:$CONNECTOR_CLIENT_JAR:$RUNTIME_JAR:$ARCH_JAR" -d "$APP_CLASSES" @"$WORK_DIR/app-sources.txt"
 APP_JAR="$JARS_ROOT/app.jar"
 "$JAR" cf "$APP_JAR" -C "$APP_CLASSES" .
 

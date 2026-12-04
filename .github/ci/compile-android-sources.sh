@@ -15,7 +15,7 @@ if [ ! -f "$ANDROID_JAR" ] || [ ! -x "$AAPT2" ]; then
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
     "platforms;android-$ANDROID_PLATFORM_VERSION" "build-tools;35.0.0" >/dev/null
 fi
-mkdir -p "$BUILD_DIR/generated" "$BUILD_DIR/classes"
+mkdir -p "$BUILD_DIR/generated" "$BUILD_DIR/jars"
 python3 -B "$PROJECT_ROOT/scripts/arch-terminal/prepare-resources.py" "$BUILD_DIR/resources"
 "$AAPT2" compile --dir "$BUILD_DIR/resources" -o "$BUILD_DIR/resources.zip"
 "$AAPT2" link -o "$BUILD_DIR/resources.apk" \
@@ -29,15 +29,7 @@ grep -Fq "application-label:'AGENTCODI Package'" "$BUILD_DIR/badging.txt"
 grep -Fq "package: name='de.agentcodi.pkg'" "$BUILD_DIR/badging.txt"
 grep -Fq "launchable-activity: name='de.agentcodi.app.MainActivity'" "$BUILD_DIR/badging.txt"
 
-find "$PROJECT_ROOT/app/src/main/java" "$PROJECT_ROOT/modules" "$BUILD_DIR/generated" \
-  "$PROJECT_ROOT/third_party/arch-terminal/app/src/main/java" \
-  "$PROJECT_ROOT/third_party/arch-terminal/third_party/termux/emulator-src/main/java" \
-  "$PROJECT_ROOT/third_party/arch-terminal/third_party/termux/view-src/main/java" \
-  -type f -name '*.java' -print | sort > "$BUILD_DIR/sources.txt"
-javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options \
-  -bootclasspath "$ANDROID_JAR:$PROJECT_ROOT/third_party/android-lambda-stubs/core-lambda-stubs.jar" -classpath "$PROJECT_ROOT/third_party/androidx-annotation/annotation-1.3.0.jar" -d "$BUILD_DIR/classes" @"$BUILD_DIR/sources.txt"
-# Exercise the APK builder's actual isolated editor compilation as well. The
-# combined compile above cannot detect a missing per-module boot/classpath.
+# Use the APK builder's per-module compilation to check its boot classpaths and dependencies.
 python3 - "$PROJECT_ROOT" "$BUILD_DIR" "$ANDROID_JAR" <<'PY'
 import os
 from pathlib import Path
@@ -47,26 +39,22 @@ import sys
 
 project, build, android_jar = map(Path, sys.argv[1:])
 builder = (project / "scripts/build-debug-apk.sh").read_text()
-start = builder.index('find "$PROJECT_ROOT/modules/file-editor-syntax-java/src/main/java"')
-end = builder.index('find "$PROJECT_ROOT/modules/import-contracts/src/main/java"', start)
-work = build / "isolated-editor"
-for name in ("syntax", "java-syntax", "jars"):
-    (work / name).mkdir(parents=True)
+start = builder.index('echo "Compiling isolated Java modules..."')
+end = builder.index('echo "Compiling ARM64 JNI engine..."', start)
 environment = {
-    **os.environ, "PROJECT_ROOT": str(project), "WORK_DIR": str(work),
+    **os.environ, "PROJECT_ROOT": str(project), "WORK_DIR": str(build),
     "ANDROID_JAR": str(android_jar), "JAVAC": shutil.which("javac"), "JAR": shutil.which("jar"),
-    "JARS_ROOT": str(work / "jars"), "FILE_EDITOR_SYNTAX_CLASSES": str(work / "syntax"),
-    "FILE_EDITOR_JAVA_SYNTAX_CLASSES": str(work / "java-syntax"),
+    "CLASSES_ROOT": str(build / "classes"), "JARS_ROOT": str(build / "jars"),
+    "GENERATED_JAVA": str(build / "generated"), "ARCH_SOURCE": str(project / "third_party/arch-terminal"),
 }
-subprocess.run(["bash", "-euo", "pipefail", "-c", builder[start:end]], env=environment, check=True)
-print("APK builder's isolated editor compilation verified.")
+sys.exit(subprocess.run(["bash", "-euo", "pipefail", "-c", builder[start:end]], env=environment).returncode)
 PY
-# Exercise Java 8 lambda desugaring for the unchanged upstream terminal sources.
+echo "APK builder's isolated Java compilation verified."
+# Exercise Java 8 lambda desugaring on the isolated APK modules.
 mkdir -p "$BUILD_DIR/dex"
-jar cf "$BUILD_DIR/classes.jar" -C "$BUILD_DIR/classes" .
 "$ANDROID_HOME/build-tools/35.0.0/d8" --min-api 29 --lib "$ANDROID_JAR" \
   --lib "$PROJECT_ROOT/third_party/androidx-annotation/annotation-1.3.0.jar" \
-  --output "$BUILD_DIR/dex" "$BUILD_DIR/classes.jar"
+  --output "$BUILD_DIR/dex" "$BUILD_DIR"/jars/*.jar
 test -s "$BUILD_DIR/dex/classes.dex"
 # The installation ID differs from the Java namespace. Resolve every manifest
 # component against the compiled classes to catch an accidentally relative name.
@@ -94,6 +82,8 @@ for java_key, shell_key, manifest_value, badging_key in (
     assert badging_key + "='" + manifest_value + "'" in badging, java_key
 
 application = manifest.find("application")
+classes = build / "classes"
+modules = list(classes.iterdir())
 for component in [application] + list(application):
     if component.tag not in ("application", "activity", "service", "receiver", "provider"):
         continue
@@ -102,8 +92,9 @@ for component in [application] + list(application):
         name = manifest.attrib["package"] + name
     elif "." not in name:
         name = manifest.attrib["package"] + "." + name
-    assert (build / "classes" / (name.replace(".", "/") + ".class")).is_file(), name
-assert (build / "classes/de/agentcodi/app/R.class").is_file(), "Java resource namespace"
+    class_file = name.replace(".", "/") + ".class"
+    assert any((module / class_file).is_file() for module in modules), name
+assert (classes / "app/de/agentcodi/app/R.class").is_file(), "Java resource namespace"
 print("Package installation identity and all manifest component classes verified.")
 PY
 # A higher versionCode cannot repair a changed signer. Exercise the real signing
