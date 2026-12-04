@@ -193,12 +193,19 @@ public final class WorkspaceEditorDiff {
                 .append(" @@\n");
             lines += 1 + oldVisible + newVisible;
 
-            int[] offsets = new int[Math.min(oldVisible, newVisible)];
-            for (int line = 0; line < offsets.length; line++) {
-                offsets[line] = previewOffset(before, oldStart + line, after, newStart + line);
+            // Insertions and deletions can shift related lines within a hunk.
+            // Use the longest shared prefix that hides a change for each visible line.
+            int[] oldOffsets = new int[oldVisible];
+            int[] newOffsets = new int[newVisible];
+            for (int oldLine = 0; oldLine < oldVisible; oldLine++) {
+                for (int newLine = 0; newLine < newVisible; newLine++) {
+                    int offset = previewOffset(before, oldStart + oldLine, after, newStart + newLine);
+                    oldOffsets[oldLine] = Math.max(oldOffsets[oldLine], offset);
+                    newOffsets[newLine] = Math.max(newOffsets[newLine], offset);
+                }
             }
-            appendLines(before, oldStart, oldVisible, '-', offsets);
-            appendLines(after, newStart, newVisible, '+', offsets);
+            appendLines(before, oldStart, '-', oldOffsets);
+            appendLines(after, newStart, '+', newOffsets);
         }
 
         private static int previewOffset(Lines before, int oldLine, Lines after, int newLine) {
@@ -231,13 +238,13 @@ public final class WorkspaceEditorDiff {
             return Character.isHighSurrogate(source.charAt(limit - 1)) ? limit - 1 : limit;
         }
 
-        private void appendLines(Lines source, int first, int count, char marker, int[] offsets) {
-            for (int index = 0; index < count; index++) {
+        private void appendLines(Lines source, int first, char marker, int[] offsets) {
+            for (int index = 0; index < offsets.length; index++) {
                 int line = first + index;
                 int start = source.offsets[line];
                 int end = source.offsets[line + 1];
                 int contentEnd = source.contentEnd(line);
-                int shownStart = start + (index < offsets.length ? offsets[index] : 0);
+                int shownStart = start + offsets[index];
                 boolean leadingOmitted = shownStart > start;
                 int limit = shownStart + MAX_LINE_CHARACTERS - (leadingOmitted ? 1 : 0);
                 int shownEnd = clipEnd(source.text, contentEnd, limit);

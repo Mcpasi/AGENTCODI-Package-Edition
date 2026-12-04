@@ -15,6 +15,8 @@
   workspace editor diff previews.
 - Keep changes visible in shortened workspace editor diff previews when long
   lines share the same beginning.
+- Keep changes to long lines visible in the editor diff preview when adjacent
+  lines are inserted or removed.
 
 ## 0.2.1 — Package Edition
 
