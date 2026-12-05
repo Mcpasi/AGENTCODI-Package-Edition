@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.text.Editable;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.View;
 import android.widget.Toast;
 
@@ -50,6 +52,7 @@ final class ChatComposerController {
     private String pendingConnectorsThreadId = "";
     private boolean importOperationActive;
     private boolean sendPreparationActive;
+    private boolean composerReady;
     private CodexFileMentionTransaction preparedImportSend;
 
     ChatComposerController(Activity activity, UiTheme theme, Handler handler,
@@ -59,6 +62,14 @@ final class ChatComposerController {
         this.handler = handler;
         this.views = views;
         this.refresh = refresh;
+        theme.setEnabled(views.sendButton, false);
+        views.composerInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable draft) {
+                updateSendAvailability();
+            }
+        });
     }
 
     private void refreshLocalComposerState() {
@@ -135,10 +146,10 @@ final class ChatComposerController {
             R.drawable.ic_chat_send,
             activity.getString(steering ? R.string.turn_steer : R.string.message_send)
         );
-        boolean composerReady = canChat && !interactionOpen
+        composerReady = canChat && !interactionOpen
             && !importOperationActive && !sendPreparationActive;
         views.composerInput.setEnabled(composerReady);
-        theme.setEnabled(views.sendButton, composerReady);
+        updateSendAvailability();
         theme.setEnabled(
             views.importButton,
             composerReady
@@ -176,6 +187,11 @@ final class ChatComposerController {
                 && !session.isTurnInterruptPending()
                 && !session.getActiveTurnId().isEmpty()
         );
+    }
+
+    private void updateSendAvailability() {
+        theme.setEnabled(views.sendButton, composerReady && (!pendingImports.isEmpty()
+            || TextUtils.getTrimmedLength(views.composerInput.getText()) > 0));
     }
 
     void sendComposerInput() {

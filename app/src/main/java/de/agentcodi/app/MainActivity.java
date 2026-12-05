@@ -5,13 +5,12 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.view.View;
 import android.view.WindowManager;
-import android.widget.ImageButton;
 import android.widget.TextView;
 
 import de.agentcodi.core.CodexSessionSnapshot;
@@ -237,30 +236,8 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
             session.hasMoreThreads() ? View.VISIBLE : View.GONE
         );
         theme.setEnabled(views.loadMoreThreadsButton, threadNavigationReady);
-        styleThreadFilter(
-            views.activeThreadsButton,
-            !session.isShowingArchivedThreads(),
-            threadNavigationReady
-        );
-        styleThreadFilter(
-            views.archivedThreadsButton,
-            session.isShowingArchivedThreads(),
-            threadNavigationReady
-        );
-        views.threadSectionLabel.setText(session.isShowingArchivedThreads()
-            ? R.string.chat_archived_threads : R.string.chat_active_threads);
-        views.newThreadButton.setVisibility(
-            session.isShowingArchivedThreads() ? View.GONE : View.VISIBLE
-        );
-        theme.setEnabled(
-            views.newThreadButton,
-            threadNavigationReady
-        );
-        views.threadEmptyView.setText(
-            session.isShowingArchivedThreads()
-                ? R.string.chat_archived_empty
-                : R.string.chat_empty
-        );
+        views.showThreadFilter(session.isShowingArchivedThreads(), threadNavigationReady);
+        theme.setEnabled(views.newThreadButton, threadNavigationReady);
         composer.render(session, canChat, interactionOpen);
         views.threadAdapter.setData(
             session.getThreads(),
@@ -365,35 +342,16 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
                 message = getString(R.string.chat_streaming_response);
             }
         }
-        if (session.isReady() && session.isDangerousExecutionMode()) {
-            String warning = getString(R.string.chat_compatibility_mode_active);
-            message = message.isEmpty() ? warning : warning + "\n" + message;
-            settingsAction = true;
-        }
-        views.statusBanner.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
-        views.statusText.setText(message);
-        boolean alerting = !session.getErrorMessage().isEmpty()
-            || session.isDangerousExecutionMode();
-        views.statusText.setTextColor(alerting ? theme.danger : theme.primary);
-        int indicator = statusIndicatorColor(runtime, session, alerting);
-        views.statusIndicator.setBackground(theme.dotShape(indicator));
-        views.statusBanner.setBackground(theme.background(
-            theme.tintedSurface(indicator, theme.dark ? 0.12f : 0.07f),
-            theme.tintedSurface(indicator, 0.35f),
-            16
-        ));
-        views.statusSettingsButton.setVisibility(settingsAction ? View.VISIBLE : View.GONE);
+        views.showRuntimeStatus(message, statusIndicatorColor(runtime, session), settingsAction,
+            session.isReady() && session.isDangerousExecutionMode());
     }
 
-    private int statusIndicatorColor(
-        RuntimeSnapshot runtime,
-        CodexSessionSnapshot session,
-        boolean alerting
-    ) {
-        if (alerting || runtime.getPhase() == RuntimePhase.FAILED) {
+    private int statusIndicatorColor(RuntimeSnapshot runtime, CodexSessionSnapshot session) {
+        if (!session.getErrorMessage().isEmpty() || runtime.getPhase() == RuntimePhase.FAILED) {
             return theme.danger;
         }
-        if (runtime.getPhase() != RuntimePhase.READY || !session.isReady()) {
+        if (runtime.getPhase() != RuntimePhase.READY || !session.isReady()
+            || (session.requiresOpenaiAuth() && !session.isSignedIn())) {
             return theme.warning;
         }
         if (session.hasInteractiveRequest()) {
@@ -497,28 +455,32 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
         views.threadPage.setVisibility(View.VISIBLE);
         views.conversationPage.setVisibility(View.GONE);
         views.backToThreadsButton.setVisibility(View.GONE);
+        views.screenTitle.setTextSize(24);
         views.screenTitle.setText(R.string.chat_title);
+        views.screenTitle.setTooltipText(null);
     }
 
     private void showConversationPage(CodexSessionSnapshot session) {
         conversationVisible = true;
         composingFirstMessage = session.getActiveThreadId().isEmpty();
+        views.closeThreadSearchKeyboard();
         views.threadPage.setVisibility(View.GONE);
         views.conversationPage.setVisibility(View.VISIBLE);
         views.backToThreadsButton.setVisibility(View.VISIBLE);
+        views.screenTitle.setTextSize(20);
         renderConversationTitle(session);
     }
 
     private void renderConversationTitle(CodexSessionSnapshot session) {
-        if (session.getActiveThreadId().isEmpty()) {
-            views.screenTitle.setText(R.string.chat_new);
-            return;
+        String title = session.getActiveThreadId().isEmpty() ? getString(R.string.chat_new)
+            : (session.getActiveThreadTitle().isEmpty() ? getString(R.string.chat_active)
+                : UiText.threadTitle(this, session.getActiveThreadTitle()));
+        if (!title.contentEquals(views.screenTitle.getText())) {
+            views.screenTitle.setText(title);
         }
-        views.screenTitle.setText(
-            session.getActiveThreadTitle().isEmpty()
-                ? getString(R.string.chat_active)
-                : UiText.threadTitle(this, session.getActiveThreadTitle())
-        );
+        if (!TextUtils.equals(title, views.screenTitle.getTooltipText())) {
+            views.screenTitle.setTooltipText(title);
+        }
     }
 
     @Override
@@ -545,11 +507,8 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
         if (views == null || views.statusBanner == null || views.statusText == null) {
             return;
         }
-        views.statusBanner.setVisibility(View.VISIBLE);
-        views.statusText.setText(
-            getString(R.string.chat_update_failed, error.getClass().getSimpleName())
-        );
-        views.statusText.setTextColor(theme == null ? Color.RED : theme.danger);
+        views.showRuntimeStatus(getString(R.string.chat_update_failed, error.getClass().getSimpleName()),
+            theme.danger, true, views.fullAccessButton.getVisibility() == View.VISIBLE);
     }
 
     private void persistCrash(String source, Throwable error) {
@@ -577,15 +536,4 @@ public final class MainActivity extends Activity implements ChatScreenView.Actio
         setContentView(fallback);
     }
 
-    private void styleThreadFilter(ImageButton button, boolean selected, boolean enabled) {
-        button.setSelected(selected);
-        button.setEnabled(enabled && !selected);
-        button.setAlpha(enabled ? 1.0f : 0.45f);
-        button.setColorFilter(selected ? theme.accent : theme.secondary);
-        button.setBackground(theme.touchBackground(
-            selected ? theme.tintedSurface(theme.accent, 0.12f) : Color.TRANSPARENT,
-            Color.TRANSPARENT,
-            14
-        ));
-    }
 }

@@ -39,7 +39,7 @@
     <string name="editor_large_file_preview">Schreibgeschützte Vorschau: Der Editor unterstützt UTF-8-Dateien bis 1 MiB.</string>
   <string name="app_name" translatable="false">AGENTCODI Package</string>
 
-  <string name="navigation_chats">‹ Chats</string>
+  <string name="navigation_chats">Zurück zu den Chats</string>
   <string name="navigation_settings">Einstellungen</string>
   <string name="navigation_terminal">Terminal</string>
   <string name="navigation_files">Dateien</string>
@@ -127,13 +127,15 @@
   <string name="error_reason_native_runtime">Die native Runtime hat ihre Startprüfung nicht bestanden.</string>
 
   <string name="chat_title">Chats</string>
-  <string name="chat_intro">Deine Codex-Unterhaltungen</string>
   <string name="chat_refresh">Aktualisieren</string>
+  <string name="chat_filter_hint">Chats filtern</string>
+  <string name="chat_filter_clear">Chatfilter zurücksetzen</string>
+  <string name="chat_filter_empty">Keine Treffer in geladenen Chats.</string>
   <string name="chat_load_more">Weitere laden</string>
   <string name="chat_new">Neuer Chat</string>
   <string name="chat_active_threads">Aktiv</string>
   <string name="chat_archived_threads">Archiviert</string>
-  <string name="chat_empty">Noch keine Chats. Starte oben eine neue Unterhaltung.</string>
+  <string name="chat_empty">Noch keine Chats</string>
   <string name="chat_archived_empty">Keine archivierten Chats.</string>
   <string name="chat_active">Aktiver Chat</string>
   <string name="chat_not_updated">Noch nicht aktualisiert</string>
@@ -146,11 +148,11 @@
   <string name="chat_delete">Endgültig löschen</string>
   <string name="chat_delete_title">Chat endgültig löschen?</string>
   <string name="chat_delete_message">„%1$s“ endgültig löschen? Dies kann nicht rückgängig gemacht werden. Dateien im privaten Workspace werden nicht gelöscht.</string>
-  <string name="chat_select">Wähle einen Chat aus.</string>
   <string name="chat_no_messages">Noch keine Nachrichten. Beschreibe unten deine Aufgabe.</string>
   <string name="chat_new_output">Neue Ausgabe ↓</string>
   <string name="chat_show_latest_output">Neue Ausgabe anzeigen und dem Verlauf folgen</string>
   <string name="chat_runtime_checking">Runtime wird geprüft…</string>
+  <string name="chat_status_title">Chatstatus</string>
   <string name="chat_open_settings">Einstellungen öffnen</string>
   <string name="chat_sign_in_required">Bitte in den Einstellungen mit ChatGPT oder einem API-Schlüssel anmelden.</string>
   <string name="chat_waiting_for_input">Codex wartet auf deine Freigabe oder Eingabe.</string>
@@ -180,7 +182,7 @@
   <string name="turn_steer">Ergänzen</string>
   <string name="message_send">Senden</string>
   <string name="chat_import_files">Dateien importieren</string>
-  <string name="chat_import_detach">Lösen</string>
+  <string name="chat_import_detach">Dateianhänge entfernen</string>
   <string name="chat_connectors">Gmail oder GitHub verbinden</string>
   <string name="chat_connector_detach">Gmail und GitHub entfernen</string>
   <string name="chat_connector_requires_chat">Öffne einen Chat, bevor du Gmail oder GitHub verbindest.</string>
@@ -280,15 +282,14 @@
   <string name="byte_count_bytes">%1$d Bytes</string>
 
   <string name="settings_title">Einstellungen</string>
-  <string name="settings_subtitle">Runtime, Anmeldung, Sprache, Sicherheit und technische Diagnose.</string>
   <string name="settings_runtime_section">RUNTIME</string>
   <string name="settings_runtime_start">Codex Runtime starten</string>
   <string name="settings_runtime_stop">Runtime stoppen</string>
   <string name="settings_runtime_stopping">Runtime wird gestoppt…</string>
   <string name="settings_runtime_restart">Runtime erneut starten</string>
-  <string name="settings_runtime_starting">Runtime startet…</string>
-  <string name="settings_runtime_running">Runtime läuft</string>
   <string name="settings_copy_diagnostics">Technische Diagnose kopieren</string>
+  <string name="settings_diagnostics_show">Diagnose anzeigen</string>
+  <string name="settings_diagnostics_hide">Diagnose ausblenden</string>
   <string name="settings_engine_label">Engine</string>
   <string name="settings_diagnostics_label">Diagnose</string>
   <string name="settings_workspace_label">Workspace</string>

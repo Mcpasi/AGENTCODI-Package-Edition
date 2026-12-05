@@ -800,7 +800,7 @@ fi
 ui_theme="$PROJECT_ROOT/app/src/main/java/de/agentcodi/app/UiTheme.java"
 chat_icon_count="$(find "$PROJECT_ROOT/app/src/main/res/drawable" -maxdepth 1 \
   -type f -name 'ic_chat_*.xml' | wc -l | tr -d '[:space:]')"
-if [ "$chat_icon_count" != "17" ] \
+if [ "$chat_icon_count" != "19" ] \
     || rg -q 'theme\.(compactButton|primaryButton)\(' "${chat_sources[@]}" \
     || ! rg -q 'loadMoreThreadsButton = theme\.secondaryButton\(' "$chat_screen" \
     || ! rg -q 'import android\.widget\.ImageButton;' "${chat_sources[@]}" \
@@ -809,6 +809,8 @@ if [ "$chat_icon_count" != "17" ] \
     || ! rg -q 'R\.drawable\.ic_chat_connectors' "${chat_sources[@]}" \
     || ! rg -q 'R\.drawable\.ic_chat_send' "${chat_sources[@]}" \
     || ! rg -q 'R\.drawable\.ic_chat_stop' "${chat_sources[@]}" \
+    || ! rg -q 'R\.drawable\.ic_chat_search' "$chat_screen" \
+    || ! rg -q 'R\.drawable\.ic_chat_close' "$chat_screen" \
     || ! rg -q 'setMinimumWidth\(dp\(48\)\)' "$ui_theme" \
     || ! rg -q 'setMinimumHeight\(dp\(48\)\)' "$ui_theme" \
     || ! rg -q 'setContentDescription\(description\)' "$ui_theme" \

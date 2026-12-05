@@ -2,15 +2,21 @@ package de.agentcodi.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.EditText;
@@ -28,6 +34,8 @@ import de.agentcodi.runtime.AgentRuntimeService;
 
 /** Builds the chat screen and owns its widgets and details-dialog lifecycle. */
 final class ChatScreenView {
+    private static final int COMPACT_THREAD_SEARCH_HEIGHT_DP = 240;
+
     interface Actions extends ThreadListAdapter.Actions {
         void showThreadPage();
         void openFiles();
@@ -48,18 +56,20 @@ final class ChatScreenView {
     private final Actions callbacks;
     private AlertDialog chatDetailsDialog;
     LinearLayout statusBanner;
-    View statusIndicator;
+    private View statusIndicator;
     TextView statusText;
     ImageButton statusSettingsButton;
+    Button fullAccessButton;
     ImageButton backToThreadsButton;
     TextView screenTitle;
     LinearLayout threadPage;
     LinearLayout conversationPage;
-    ImageButton newThreadButton;
+    Button newThreadButton;
     ImageButton refreshThreadsButton;
-    ImageButton activeThreadsButton;
-    ImageButton archivedThreadsButton;
-    TextView threadSectionLabel;
+    Button activeThreadsButton;
+    Button archivedThreadsButton;
+    EditText threadSearch;
+    ImageButton clearThreadSearch;
     TextView threadEmptyView;
     ListView threadList;
     Button loadMoreThreadsButton;
@@ -82,6 +92,8 @@ final class ChatScreenView {
     ImageButton reviewButton;
     ImageButton sendButton;
     ImageButton stopButton;
+    private boolean showingArchivedThreads;
+    private int statusTone;
 
     ChatScreenView(Activity activity, UiTheme theme, Actions actions) {
         this.activity = activity;
@@ -101,7 +113,7 @@ final class ChatScreenView {
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
 
-        backToThreadsButton = theme.iconButton(
+        backToThreadsButton = theme.quietIconButton(
             R.drawable.ic_chat_back,
             activity.getString(R.string.navigation_chats)
         );
@@ -117,20 +129,21 @@ final class ChatScreenView {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        screenTitle = theme.text(activity.getString(R.string.chat_title), 20, theme.primary);
+        screenTitle = theme.text(activity.getString(R.string.chat_title), 24, theme.primary);
         screenTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        screenTitle.setAccessibilityHeading(true);
         screenTitle.setSingleLine(true);
-        screenTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        screenTitle.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             1.0f
         );
-        titleParams.leftMargin = theme.dp(8);
-        titleParams.rightMargin = theme.dp(4);
+        titleParams.setMarginStart(theme.dp(4));
+        titleParams.setMarginEnd(theme.dp(4));
         topBar.addView(screenTitle, titleParams);
 
-        ImageButton filesButton = theme.iconButton(
+        ImageButton filesButton = theme.quietIconButton(
             R.drawable.ic_chat_folder,
             activity.getString(R.string.navigation_files)
         );
@@ -142,7 +155,7 @@ final class ChatScreenView {
         });
         topBar.addView(filesButton, iconMarginParams(0));
 
-        ImageButton terminalButton = theme.iconButton(
+        ImageButton terminalButton = theme.quietIconButton(
             R.drawable.ic_chat_terminal,
             activity.getString(R.string.navigation_terminal)
         );
@@ -152,9 +165,9 @@ final class ChatScreenView {
                 callbacks.openTerminal();
             }
         });
-        topBar.addView(terminalButton, iconMarginParams(4));
+        topBar.addView(terminalButton, iconMarginParams(0));
 
-        ImageButton settingsButton = theme.iconButton(
+        ImageButton settingsButton = theme.quietIconButton(
             R.drawable.ic_chat_settings,
             activity.getString(R.string.navigation_settings)
         );
@@ -164,29 +177,86 @@ final class ChatScreenView {
                 callbacks.openSettings();
             }
         });
-        topBar.addView(settingsButton, iconMarginParams(4));
+        topBar.addView(settingsButton, iconMarginParams(0));
 
         root.addView(topBar);
+
+        theme.addWithTopMargin(root, buildStatusRow(), 4);
+
+        threadPage = buildThreadPage();
+        LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1.0f
+        );
+        contentParams.topMargin = theme.dp(12);
+        root.addView(threadPage, contentParams);
+
+        conversationPage = buildConversationPage();
+        conversationPage.setVisibility(View.GONE);
+        LinearLayout.LayoutParams conversationParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1.0f
+        );
+        conversationParams.topMargin = theme.dp(8);
+        root.addView(conversationPage, conversationParams);
+        return root;
+    }
+
+    private LinearLayout buildStatusRow() {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBaselineAligned(false);
+
+        String accessLabel = activity.getString(R.string.execution_mode_compatibility_name);
+        fullAccessButton = theme.secondaryButton(accessLabel);
+        fullAccessButton.setMinHeight(theme.dp(48));
+        fullAccessButton.setMinimumHeight(theme.dp(48));
+        fullAccessButton.setMinWidth(0);
+        fullAccessButton.setMinimumWidth(0);
+        fullAccessButton.setPaddingRelative(theme.dp(10), 0, theme.dp(10), 0);
+        fullAccessButton.setTextSize(12);
+        fullAccessButton.setTextColor(theme.danger);
+        fullAccessButton.setCompoundDrawablesRelative(
+            theme.icon(R.drawable.ic_android_freedom_info, 16, theme.danger), null, null, null);
+        fullAccessButton.setCompoundDrawablePadding(theme.dp(6));
+        fullAccessButton.setBackground(theme.touchBackground(
+            theme.tintedSurface(theme.danger, theme.dark ? 0.13f : 0.08f), Color.TRANSPARENT, 14
+        ));
+        fullAccessButton.setOnClickListener(view -> showChatDetails(accessLabel,
+            activity.getString(R.string.chat_compatibility_mode_active)));
+        fullAccessButton.setVisibility(View.GONE);
+        row.addView(fullAccessButton, iconMarginParams(0));
 
         statusBanner = new LinearLayout(activity);
         statusBanner.setOrientation(LinearLayout.HORIZONTAL);
         statusBanner.setGravity(Gravity.CENTER_VERTICAL);
-        statusBanner.setPadding(theme.dp(10), theme.dp(6), theme.dp(10), theme.dp(6));
+        statusBanner.setPaddingRelative(theme.dp(10), 0, theme.dp(4), 0);
+        statusBanner.setMinimumHeight(theme.dp(48));
         statusBanner.setBackground(theme.background(theme.surfaceRaised, theme.border, 16));
         statusIndicator = theme.statusDot(theme.accent);
         LinearLayout.LayoutParams indicatorParams = new LinearLayout.LayoutParams(
             theme.dp(8), theme.dp(8)
         );
-        indicatorParams.rightMargin = theme.dp(10);
+        indicatorParams.setMarginEnd(theme.dp(8));
         statusBanner.addView(statusIndicator, indicatorParams);
         statusText = theme.text(activity.getString(R.string.chat_runtime_checking), 13, theme.primary);
         statusText.setLineSpacing(0.0f, 1.15f);
+        statusText.setMaxLines(2);
+        statusText.setEllipsize(TextUtils.TruncateAt.END);
+        statusText.setGravity(Gravity.CENTER_VERTICAL);
+        statusText.setMinimumHeight(theme.dp(48));
+        statusText.setBackground(theme.touchBackground(Color.TRANSPARENT, Color.TRANSPARENT, 12));
+        statusText.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        statusText.setOnClickListener(view -> showChatDetails(
+            activity.getString(R.string.chat_status_title), statusText.getText()));
         statusBanner.addView(statusText, new LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             1.0f
         ));
-        statusSettingsButton = theme.iconButton(
+        statusSettingsButton = theme.quietIconButton(
             R.drawable.ic_chat_settings,
             activity.getString(R.string.chat_open_settings)
         );
@@ -200,55 +270,64 @@ final class ChatScreenView {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        statusActionParams.leftMargin = theme.dp(10);
+        statusSettingsButton.setVisibility(View.GONE);
         statusBanner.addView(statusSettingsButton, statusActionParams);
-        theme.addWithTopMargin(root, statusBanner, 6);
+        row.addView(statusBanner, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        return row;
+    }
 
-        threadPage = buildThreadPage();
-        LinearLayout.LayoutParams contentParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1.0f
-        );
-        contentParams.topMargin = theme.dp(14);
-        root.addView(threadPage, contentParams);
-
-        conversationPage = buildConversationPage();
-        conversationPage.setVisibility(View.GONE);
-        LinearLayout.LayoutParams conversationParams = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            0,
-            1.0f
-        );
-        conversationParams.topMargin = theme.dp(6);
-        root.addView(conversationPage, conversationParams);
-        return root;
+    void showRuntimeStatus(String message, int tone, boolean settingsAction, boolean fullAccess) {
+        fullAccessButton.setVisibility(fullAccess ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) statusBanner.getLayoutParams();
+        int spacing = fullAccess ? theme.dp(6) : 0;
+        if (params.getMarginStart() != spacing) {
+            params.setMarginStart(spacing);
+            statusBanner.setLayoutParams(params);
+        }
+        statusBanner.setVisibility(message.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!message.contentEquals(statusText.getText())) {
+            statusText.setText(message);
+        }
+        if (statusTone != tone) {
+            statusTone = tone;
+            statusText.setTextColor(tone == theme.danger ? tone : theme.primary);
+            statusIndicator.setBackground(theme.dotShape(tone));
+            statusBanner.setBackground(theme.background(
+                theme.tintedSurface(tone, theme.dark ? 0.12f : 0.07f),
+                theme.tintedSurface(tone, 0.35f), 14));
+        }
+        statusSettingsButton.setVisibility(settingsAction ? View.VISIBLE : View.GONE);
     }
 
     private LinearLayout buildThreadPage() {
-        LinearLayout page = new LinearLayout(activity);
+        LinearLayout threadControls = new LinearLayout(activity);
+        threadControls.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout page = new LinearLayout(activity) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                // Give matches room to scroll while the keyboard is open in a short window.
+                boolean compactSearch = threadSearch.hasFocus()
+                    && MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED
+                    && MeasureSpec.getSize(heightSpec) < theme.dp(COMPACT_THREAD_SEARCH_HEIGHT_DP);
+                threadControls.setVisibility(compactSearch ? View.GONE : View.VISIBLE);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         page.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
-        TextView intro = theme.text(activity.getString(R.string.chat_intro), 14, theme.secondary);
-        actions.addView(intro, new LinearLayout.LayoutParams(
-            0,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            1.0f
-        ));
-        newThreadButton = theme.primaryIconButton(
-            R.drawable.ic_chat_add_thread,
-            activity.getString(R.string.chat_new)
-        );
-        newThreadButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                callbacks.startNewThread();
-            }
-        });
-        actions.addView(newThreadButton, iconMarginParams(8));
+        newThreadButton = theme.accentButton(activity.getString(R.string.chat_new));
+        newThreadButton.setCompoundDrawablesRelative(
+            theme.icon(R.drawable.ic_chat_add_thread, 22, newThreadButton.getCurrentTextColor()),
+            null, null, null);
+        newThreadButton.setCompoundDrawablePadding(theme.dp(8));
+        newThreadButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        newThreadButton.setPaddingRelative(theme.dp(14), theme.dp(4), theme.dp(14), theme.dp(4));
+        newThreadButton.setOnClickListener(view -> callbacks.startNewThread());
+        actions.addView(newThreadButton, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
 
         refreshThreadsButton = theme.iconButton(
             R.drawable.ic_chat_refresh,
@@ -260,59 +339,39 @@ final class ChatScreenView {
                 AgentRuntimeService.refreshThreads();
             }
         });
-        actions.addView(refreshThreadsButton, iconMarginParams(4));
-        page.addView(actions);
+        actions.addView(refreshThreadsButton, iconMarginParams(8));
+        threadControls.addView(actions);
 
-        LinearLayout threadViews = new LinearLayout(activity);
-        threadViews.setOrientation(LinearLayout.HORIZONTAL);
-        threadViews.setGravity(Gravity.CENTER_VERTICAL);
-        threadSectionLabel = theme.sectionLabel(activity.getString(R.string.chat_active_threads));
-        threadViews.addView(threadSectionLabel, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f
-        ));
         LinearLayout filters = new LinearLayout(activity);
         filters.setOrientation(LinearLayout.HORIZONTAL);
         filters.setPadding(theme.dp(4), theme.dp(4), theme.dp(4), theme.dp(4));
-        filters.setBackground(theme.background(theme.surface, theme.border, 18));
-        activeThreadsButton = theme.iconButton(
-            R.drawable.ic_chat_active_threads,
-            activity.getString(R.string.chat_active_threads)
-        );
-        activeThreadsButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
+        filters.setBackground(theme.background(theme.surfaceRaised, theme.border, 16));
+        activeThreadsButton = addThreadFilter(filters, R.string.chat_active_threads);
+        activeThreadsButton.setOnClickListener(view -> {
+            if (showingArchivedThreads) {
                 AgentRuntimeService.showActiveThreads();
             }
         });
-        filters.addView(activeThreadsButton, iconMarginParams(0));
-        archivedThreadsButton = theme.iconButton(
-            R.drawable.ic_chat_archived_threads,
-            activity.getString(R.string.chat_archived_threads)
-        );
-        archivedThreadsButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
+        archivedThreadsButton = addThreadFilter(filters, R.string.chat_archived_threads);
+        archivedThreadsButton.setOnClickListener(view -> {
+            if (!showingArchivedThreads) {
                 AgentRuntimeService.showArchivedThreads();
             }
         });
-        filters.addView(archivedThreadsButton, iconMarginParams(4));
-        threadViews.addView(filters);
-        theme.addWithTopMargin(page, threadViews, 14);
+        theme.addWithTopMargin(threadControls, filters, 10);
+        page.addView(threadControls);
+        theme.addWithTopMargin(page, buildThreadSearch(), 8);
+        threadSearch.setOnFocusChangeListener((view, focused) -> page.requestLayout());
 
-        threadEmptyView = theme.text(
-            activity.getString(R.string.chat_empty),
-            15,
-            theme.secondary
-        );
+        threadEmptyView = theme.text("", 15, theme.secondary);
         threadEmptyView.setGravity(Gravity.CENTER);
         threadEmptyView.setLineSpacing(0.0f, 1.25f);
-        threadEmptyView.setPadding(
-            theme.dp(24),
-            theme.dp(48),
-            theme.dp(24),
-            theme.dp(48)
-        );
-        page.addView(threadEmptyView, new LinearLayout.LayoutParams(
+        threadEmptyView.setPaddingRelative(theme.dp(12), theme.dp(4), theme.dp(12), theme.dp(4));
+        threadEmptyView.setCompoundDrawablePadding(theme.dp(8));
+        FrameLayout emptyPanel = new FrameLayout(activity);
+        emptyPanel.addView(threadEmptyView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        page.addView(emptyPanel, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             0,
             1.0f
@@ -322,13 +381,14 @@ final class ChatScreenView {
         threadList.setBackgroundColor(Color.TRANSPARENT);
         threadList.setDivider(new ColorDrawable(Color.TRANSPARENT));
         threadList.setDividerHeight(theme.dp(10));
-        threadList.setSelector(theme.touchBackground(Color.TRANSPARENT, Color.TRANSPARENT, 20));
+        threadList.setSelector(theme.touchBackground(Color.TRANSPARENT, Color.TRANSPARENT, 16));
         threadList.setDrawSelectorOnTop(true);
         threadList.setClipToPadding(false);
         threadList.setPadding(0, theme.dp(4), 0, theme.dp(4));
         threadAdapter = new ThreadListAdapter(activity, theme, callbacks);
+        updateThreadEmptyView();
         threadList.setAdapter(threadAdapter);
-        threadList.setEmptyView(threadEmptyView);
+        threadList.setEmptyView(emptyPanel);
         threadList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
@@ -357,6 +417,110 @@ final class ChatScreenView {
         return page;
     }
 
+    private Button addThreadFilter(LinearLayout filters, int label) {
+        Button button = theme.secondaryButton(activity.getString(label));
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(theme.dp(48));
+        button.setMinimumHeight(theme.dp(48));
+        button.setPadding(theme.dp(6), theme.dp(4), theme.dp(6), theme.dp(4));
+        int[] selected = new int[] { android.R.attr.state_selected };
+        button.setTextColor(new ColorStateList(new int[][] { selected, new int[0] },
+            new int[] { theme.accent, theme.secondary }));
+        StateListDrawable background = new StateListDrawable();
+        background.addState(selected, theme.touchBackground(
+            theme.tintedSurface(theme.accent, 0.12f), Color.TRANSPARENT, 12));
+        background.addState(new int[0], theme.touchBackground(Color.TRANSPARENT, Color.TRANSPARENT, 12));
+        button.setBackground(background);
+        filters.addView(button, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        return button;
+    }
+
+    void showThreadFilter(boolean archived, boolean enabled) {
+        showingArchivedThreads = archived;
+        activeThreadsButton.setSelected(!archived);
+        archivedThreadsButton.setSelected(archived);
+        theme.setEnabled(activeThreadsButton, enabled);
+        theme.setEnabled(archivedThreadsButton, enabled);
+        updateThreadEmptyView();
+    }
+
+    private LinearLayout buildThreadSearch() {
+        LinearLayout search = new LinearLayout(activity);
+        search.setGravity(Gravity.CENTER_VERTICAL);
+        search.setAddStatesFromChildren(true);
+        search.setBackground(theme.inputBackground());
+
+        threadSearch = new EditText(activity);
+        threadSearch.setHint(R.string.chat_filter_hint);
+        threadSearch.setTextSize(15);
+        threadSearch.setTextColor(theme.primary);
+        threadSearch.setHintTextColor(theme.secondary);
+        threadSearch.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        threadSearch.setSingleLine(true);
+        threadSearch.setImeOptions(EditorInfo.IME_ACTION_DONE
+            | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        threadSearch.setMinimumHeight(theme.dp(48));
+        threadSearch.setBackgroundColor(Color.TRANSPARENT);
+        threadSearch.setPaddingRelative(theme.dp(12), theme.dp(4), theme.dp(6), theme.dp(4));
+        threadSearch.setCompoundDrawablesRelative(
+            theme.icon(R.drawable.ic_chat_search, 20, theme.secondary), null, null, null);
+        threadSearch.setCompoundDrawablePadding(theme.dp(8));
+        threadSearch.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                closeThreadSearchKeyboard();
+                return true;
+            }
+            return false;
+        });
+        search.addView(threadSearch, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+
+        clearThreadSearch = theme.quietIconButton(
+            R.drawable.ic_chat_close, activity.getString(R.string.chat_filter_clear));
+        clearThreadSearch.setVisibility(View.GONE);
+        clearThreadSearch.setOnClickListener(view -> threadSearch.getText().clear());
+        search.addView(clearThreadSearch, iconMarginParams(0));
+
+        threadSearch.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable query) {
+                clearThreadSearch.setVisibility(query.length() == 0 ? View.GONE : View.VISIBLE);
+                if (threadAdapter.setQuery(query.toString())) {
+                    threadList.setSelection(0);
+                    updateThreadEmptyView();
+                }
+            }
+        });
+        return search;
+    }
+
+    private void updateThreadEmptyView() {
+        boolean filtered = threadAdapter.hasQuery();
+        int label = filtered ? R.string.chat_filter_empty
+            : (showingArchivedThreads ? R.string.chat_archived_empty : R.string.chat_empty);
+        String text = activity.getString(label);
+        if (text.contentEquals(threadEmptyView.getText())) {
+            return;
+        }
+        int icon = filtered ? R.drawable.ic_chat_search : (showingArchivedThreads
+            ? R.drawable.ic_chat_archived_threads : R.drawable.ic_chat_active_threads);
+        threadEmptyView.setText(text);
+        threadEmptyView.setCompoundDrawablesRelative(theme.icon(icon, 24, theme.secondary), null, null, null);
+    }
+
+    void closeThreadSearchKeyboard() {
+        if (threadSearch.hasFocus()) {
+            InputMethodManager keyboard = activity.getSystemService(InputMethodManager.class);
+            if (keyboard != null) {
+                keyboard.hideSoftInputFromWindow(threadSearch.getWindowToken(), 0);
+            }
+            threadSearch.clearFocus();
+        }
+    }
+
     private LinearLayout buildConversationPage() {
         ConversationLayout page = new ConversationLayout(activity, theme);
 
@@ -382,7 +546,7 @@ final class ChatScreenView {
         );
         effortParams.setMarginStart(theme.dp(6));
         selectors.addView(effortSpinner, effortParams);
-        modelDetailsButton = theme.iconButton(
+        modelDetailsButton = theme.quietIconButton(
             R.drawable.ic_chat_more,
             activity.getString(R.string.chat_model_details)
         );
@@ -434,7 +598,7 @@ final class ChatScreenView {
         LinearLayout composer = new LinearLayout(activity);
         composer.setOrientation(LinearLayout.VERTICAL);
         composer.setPadding(theme.dp(10), theme.dp(8), theme.dp(10), theme.dp(8));
-        composer.setBackground(theme.background(theme.surface, theme.border, 16));
+        composer.setBackground(theme.background(theme.surface, theme.border, 22));
 
         LinearLayout editorContent = new LinearLayout(activity);
         editorContent.setOrientation(LinearLayout.VERTICAL);
@@ -447,26 +611,22 @@ final class ChatScreenView {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ));
 
-        LinearLayout attachments = new LinearLayout(activity);
-        attachments.setOrientation(LinearLayout.HORIZONTAL);
-        editorContent.addView(attachments);
-
         connectorStatusRow = new LinearLayout(activity);
         connectorStatusRow.setOrientation(LinearLayout.HORIZONTAL);
         connectorStatusRow.setGravity(Gravity.CENTER_VERTICAL);
         connectorStatusRow.setVisibility(View.GONE);
-        connectorStatus = theme.text("", 12, theme.secondary);
+        connectorStatus = theme.text("", 13, theme.primary);
         connectorStatus.setLineSpacing(0.0f, 1.15f);
         connectorStatus.setSingleLine(true);
-        connectorStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        connectorStatus.setEllipsize(TextUtils.TruncateAt.END);
         styleSelectionSummary(connectorStatus, R.string.chat_connectors);
         connectorStatusRow.addView(connectorStatus, new LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             1.0f
         ));
-        clearConnectorsButton = theme.iconButton(
-            R.drawable.ic_chat_detach,
+        clearConnectorsButton = theme.quietIconButton(
+            R.drawable.ic_chat_close,
             activity.getString(R.string.chat_connector_detach)
         );
         clearConnectorsButton.setOnClickListener(new View.OnClickListener() {
@@ -476,26 +636,24 @@ final class ChatScreenView {
             }
         });
         connectorStatusRow.addView(clearConnectorsButton, iconMarginParams(0));
-        attachments.addView(connectorStatusRow, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f
-        ));
+        addAttachmentRow(editorContent, connectorStatusRow);
 
         importStatusRow = new LinearLayout(activity);
         importStatusRow.setOrientation(LinearLayout.HORIZONTAL);
         importStatusRow.setGravity(Gravity.CENTER_VERTICAL);
         importStatusRow.setVisibility(View.GONE);
-        importStatus = theme.text("", 12, theme.secondary);
+        importStatus = theme.text("", 13, theme.primary);
         importStatus.setLineSpacing(0.0f, 1.15f);
         importStatus.setSingleLine(true);
-        importStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        importStatus.setEllipsize(TextUtils.TruncateAt.END);
         styleSelectionSummary(importStatus, R.string.chat_import_files);
         importStatusRow.addView(importStatus, new LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             1.0f
         ));
-        clearImportsButton = theme.iconButton(
-            R.drawable.ic_chat_detach,
+        clearImportsButton = theme.quietIconButton(
+            R.drawable.ic_chat_close,
             activity.getString(R.string.chat_import_detach)
         );
         clearImportsButton.setVisibility(View.GONE);
@@ -506,16 +664,14 @@ final class ChatScreenView {
             }
         });
         importStatusRow.addView(clearImportsButton, iconMarginParams(0));
-        attachments.addView(importStatusRow, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f
-        ));
+        addAttachmentRow(editorContent, importStatusRow);
 
         composerInput = new EditText(activity);
         composerInput.setHint(R.string.composer_hint);
         composerInput.setHintTextColor(theme.secondary);
         composerInput.setTextColor(theme.primary);
         composerInput.setTextSize(16);
-        composerInput.setBackground(theme.background(theme.surfaceRaised, theme.border, 14));
+        composerInput.setBackground(theme.inputBackground());
         composerInput.setPadding(theme.dp(12), theme.dp(10), theme.dp(12), theme.dp(10));
         composerInput.setGravity(Gravity.TOP | Gravity.START);
         composerInput.setMinLines(2);
@@ -558,7 +714,7 @@ final class ChatScreenView {
         LinearLayout composerRow = new LinearLayout(activity);
         composerRow.setOrientation(LinearLayout.HORIZONTAL);
         composerRow.setGravity(Gravity.CENTER_VERTICAL);
-        importButton = theme.iconButton(
+        importButton = theme.quietIconButton(
             R.drawable.ic_chat_add,
             activity.getString(R.string.chat_import_files)
         );
@@ -570,7 +726,7 @@ final class ChatScreenView {
         });
         composerRow.addView(importButton);
 
-        connectorButton = theme.iconButton(
+        connectorButton = theme.quietIconButton(
             R.drawable.ic_chat_connectors,
             activity.getString(R.string.chat_connectors)
         );
@@ -582,7 +738,7 @@ final class ChatScreenView {
         });
         composerRow.addView(connectorButton, iconMarginParams(4));
 
-        reviewButton = theme.iconButton(
+        reviewButton = theme.quietIconButton(
             R.drawable.ic_chat_review,
             activity.getString(R.string.review_mode_action)
         );
@@ -638,16 +794,26 @@ final class ChatScreenView {
     }
 
     private void styleSpinner(Spinner spinner) {
-        spinner.setBackground(theme.background(theme.surfaceRaised, theme.border, 12));
+        spinner.setBackground(theme.touchBackground(theme.surfaceRaised, theme.border, 14));
         spinner.setPadding(theme.dp(10), 0, theme.dp(8), 0);
         spinner.setMinimumHeight(theme.dp(48));
+    }
+
+    private void addAttachmentRow(LinearLayout editor, LinearLayout row) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = theme.dp(4);
+        editor.addView(row, params);
     }
 
     private void styleSelectionSummary(final TextView summary, final int titleResource) {
         summary.setMinimumHeight(theme.dp(48));
         summary.setGravity(Gravity.CENTER_VERTICAL);
-        summary.setPadding(theme.dp(6), 0, theme.dp(6), 0);
-        summary.setBackground(theme.touchBackground(theme.surfaceRaised, Color.TRANSPARENT, 10));
+        summary.setPaddingRelative(theme.dp(10), 0, theme.dp(8), 0);
+        summary.setCompoundDrawablesRelative(null, null,
+            theme.icon(R.drawable.ic_android_freedom_info, 16, theme.secondary), null);
+        summary.setCompoundDrawablePadding(theme.dp(6));
+        summary.setBackground(theme.touchBackground(theme.surfaceRaised, Color.TRANSPARENT, 12));
         summary.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {

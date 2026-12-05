@@ -39,7 +39,7 @@
     <string name="editor_large_file_preview">只读预览：编辑器支持不超过 1 MiB 的 UTF-8 文件。</string>
   <string name="app_name" translatable="false">AGENTCODI Package</string>
 
-  <string name="navigation_chats">‹ 聊天</string>
+  <string name="navigation_chats">返回聊天列表</string>
   <string name="navigation_settings">设置</string>
   <string name="navigation_terminal">终端</string>
   <string name="navigation_files">文件</string>
@@ -123,13 +123,15 @@
   <string name="error_reason_native_runtime">原生运行时未通过启动验证。</string>
 
   <string name="chat_title">聊天</string>
-  <string name="chat_intro">你的 Codex 对话</string>
   <string name="chat_refresh">刷新</string>
+  <string name="chat_filter_hint">筛选聊天</string>
+  <string name="chat_filter_clear">清除聊天筛选</string>
+  <string name="chat_filter_empty">已加载的聊天中没有匹配项。</string>
   <string name="chat_load_more">加载更多</string>
   <string name="chat_new">新建聊天</string>
   <string name="chat_active_threads">未归档</string>
   <string name="chat_archived_threads">已归档</string>
-  <string name="chat_empty">暂无聊天。请在上方开始新对话。</string>
+  <string name="chat_empty">暂无聊天</string>
   <string name="chat_archived_empty">暂无已归档的聊天。</string>
   <string name="chat_active">当前聊天</string>
   <string name="chat_not_updated">尚未更新</string>
@@ -142,11 +144,11 @@
   <string name="chat_delete">永久删除</string>
   <string name="chat_delete_title">永久删除聊天？</string>
   <string name="chat_delete_message">永久删除“%1$s”？此操作无法撤销。私有工作区中的文件不会被删除。</string>
-  <string name="chat_select">请选择聊天。</string>
   <string name="chat_no_messages">暂无消息。请在下方描述任务。</string>
   <string name="chat_new_output">新输出 ↓</string>
   <string name="chat_show_latest_output">查看新输出并跟随对话</string>
   <string name="chat_runtime_checking">正在检查运行时…</string>
+  <string name="chat_status_title">聊天状态</string>
   <string name="chat_open_settings">打开设置</string>
   <string name="chat_sign_in_required">请在设置中通过 ChatGPT 或 API 密钥登录。</string>
   <string name="chat_waiting_for_input">Codex 正在等待你的批准或输入。</string>
@@ -273,15 +275,14 @@
   <string name="byte_count_bytes">%1$d 字节</string>
 
   <string name="settings_title">设置</string>
-  <string name="settings_subtitle">运行时、登录、语言、安全和技术诊断。</string>
   <string name="settings_runtime_section">运行时</string>
   <string name="settings_runtime_start">启动 Codex 运行时</string>
   <string name="settings_runtime_stop">停止运行时</string>
   <string name="settings_runtime_stopping">运行时正在停止…</string>
   <string name="settings_runtime_restart">重新启动运行时</string>
-  <string name="settings_runtime_starting">运行时正在启动…</string>
-  <string name="settings_runtime_running">运行时正在运行</string>
   <string name="settings_copy_diagnostics">复制技术诊断信息</string>
+  <string name="settings_diagnostics_show">显示诊断信息</string>
+  <string name="settings_diagnostics_hide">隐藏诊断信息</string>
   <string name="settings_engine_label">引擎</string>
   <string name="settings_diagnostics_label">诊断</string>
   <string name="settings_workspace_label">工作区</string>

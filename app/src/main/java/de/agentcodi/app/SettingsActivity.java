@@ -21,6 +21,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -82,6 +83,8 @@ public final class SettingsActivity extends Activity {
     private TextView phaseView;
     private TextView runtimeMessageView;
     private TextView technicalView;
+    private LinearLayout runtimeDiagnostics;
+    private Button diagnosticsButton;
     private LinearLayout runtimeCard;
     private Button startRuntimeButton;
     private Button stopRuntimeButton;
@@ -188,106 +191,50 @@ public final class SettingsActivity extends Activity {
     }
 
     private View buildContent(String previousCrash) {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setFitsSystemWindows(true);
-        scroll.setBackgroundColor(theme.page);
-
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(theme.dp(18), theme.dp(20), theme.dp(18), theme.dp(36));
-        scroll.addView(page, new ScrollView.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setFitsSystemWindows(true);
+        root.setFocusableInTouchMode(true);
+        root.setBackgroundColor(theme.page);
 
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        Button closeButton = theme.compactButton(getString(R.string.navigation_chats));
-        closeButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                finish();
-            }
-        });
+        topBar.setPaddingRelative(theme.dp(12), theme.dp(8), theme.dp(12), theme.dp(4));
+        ImageButton closeButton = theme.quietIconButton(
+            R.drawable.ic_chat_back, getString(R.string.navigation_chats));
+        closeButton.setOnClickListener(view -> finish());
         topBar.addView(closeButton);
-        TextView title = theme.text(getString(R.string.settings_title), 26, theme.primary);
+        TextView title = theme.text(getString(R.string.settings_title), 24, theme.primary);
         title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setAccessibilityHeading(true);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
             0,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             1.0f
         );
-        titleParams.leftMargin = theme.dp(14);
+        titleParams.setMarginStart(theme.dp(6));
         topBar.addView(title, titleParams);
-        page.addView(topBar);
+        root.addView(topBar);
 
-        TextView subtitle = theme.text(
-            getString(R.string.settings_subtitle),
-            14,
-            theme.secondary
-        );
-        theme.addWithTopMargin(page, subtitle, 8);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(theme.dp(16), theme.dp(12), theme.dp(16), theme.dp(28));
+        scroll.addView(page, new ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
 
         if (previousCrash != null && !previousCrash.trim().isEmpty()) {
             addCrashReportCard(page, previousCrash);
         }
 
-        addLanguageCard(page);
-
-        theme.addWithTopMargin(
-            page,
-            theme.sectionLabel(getString(R.string.execution_mode_section)),
-            28
-        );
-        executionModeSettingsCard = new ExecutionModeSettingsCard(
-            this,
-            theme,
-            new ExecutionModeSettingsCard.ActiveModeListener() {
-                @Override
-                public boolean onActiveModeRequested(
-                    String executionModeId,
-                    boolean dangerWarningAcknowledged
-                ) {
-                    boolean accepted = AgentRuntimeService.selectExecutionMode(
-                        executionModeId,
-                        dangerWarningAcknowledged
-                    );
-                    if (!accepted) {
-                        Toast.makeText(
-                            SettingsActivity.this,
-                            R.string.execution_mode_change_rejected,
-                            Toast.LENGTH_LONG
-                        ).show();
-                    }
-                    return accepted;
-                }
-
-                @Override
-                public boolean onActiveCompatibilityApprovalsRequested(
-                    boolean enabled
-                ) {
-                    boolean accepted =
-                        AgentRuntimeService.setCompatibilityApprovalsEnabled(enabled);
-                    if (!accepted) {
-                        Toast.makeText(
-                            SettingsActivity.this,
-                            R.string.execution_mode_change_rejected,
-                            Toast.LENGTH_LONG
-                        ).show();
-                    }
-                    return accepted;
-                }
-            }
-        );
-        theme.addWithTopMargin(page, executionModeSettingsCard.getView(), 10);
-
-        theme.addWithTopMargin(
-            page,
-            theme.sectionLabel(getString(R.string.settings_runtime_section)),
-            28
-        );
+        TextView runtimeHeading = theme.sectionLabel(getString(R.string.settings_runtime_section));
+        runtimeHeading.setAccessibilityHeading(true);
+        theme.addWithTopMargin(page, runtimeHeading, 4);
         runtimeCard = theme.card();
         phaseView = theme.text(getString(R.string.runtime_phase_idle), 12, theme.secondary);
         phaseView.setTypeface(Typeface.DEFAULT_BOLD);
@@ -299,11 +246,7 @@ public final class SettingsActivity extends Activity {
         );
         runtimeMessageView.setTypeface(Typeface.DEFAULT_BOLD);
         theme.addWithTopMargin(runtimeCard, runtimeMessageView, 8);
-        technicalView = theme.text("", 13, theme.secondary);
-        technicalView.setTextIsSelectable(true);
-        technicalView.setLineSpacing(0.0f, 1.16f);
-        theme.addWithTopMargin(runtimeCard, technicalView, 10);
-        startRuntimeButton = theme.primaryButton(
+        startRuntimeButton = theme.accentButton(
             getString(R.string.settings_runtime_start)
         );
         startRuntimeButton.setOnClickListener(new View.OnClickListener() {
@@ -318,6 +261,7 @@ public final class SettingsActivity extends Activity {
         );
         stopRuntimeButton.setTextColor(theme.danger);
         theme.setEnabled(stopRuntimeButton, false);
+        stopRuntimeButton.setVisibility(View.GONE);
         stopRuntimeButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
@@ -333,17 +277,12 @@ public final class SettingsActivity extends Activity {
             }
         });
         theme.addWithTopMargin(runtimeCard, stopRuntimeButton, 8);
-        Button copyDiagnosticsButton = theme.secondaryButton(
-            getString(R.string.settings_copy_diagnostics)
-        );
-        copyDiagnosticsButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                copyDiagnostics();
-            }
-        });
-        theme.addWithTopMargin(runtimeCard, copyDiagnosticsButton, 8);
+        addRuntimeDiagnostics();
         theme.addWithTopMargin(page, runtimeCard, 10);
+
+        addAccountCard(page);
+        addExecutionModeCard(page);
+        addLanguageCard(page);
 
         theme.addWithTopMargin(
             page,
@@ -372,107 +311,6 @@ public final class SettingsActivity extends Activity {
         });
         theme.addWithTopMargin(workspaceCard, workspaceBrowserButton, 14);
         theme.addWithTopMargin(page, workspaceCard, 10);
-
-        theme.addWithTopMargin(
-            page,
-            theme.sectionLabel(getString(R.string.account_section)),
-            28
-        );
-        LinearLayout accountCard = theme.card();
-        sessionStatusView = theme.text(
-            getString(R.string.account_server_not_started),
-            13,
-            theme.secondary
-        );
-        sessionStatusView.setLineSpacing(0.0f, 1.16f);
-        accountCard.addView(sessionStatusView);
-        accountView = theme.text(getString(R.string.account_not_signed_in), 18, theme.primary);
-        accountView.setTypeface(Typeface.DEFAULT_BOLD);
-        theme.addWithTopMargin(accountCard, accountView, 12);
-
-        rateLimitsView = theme.text("", 13, theme.secondary);
-        rateLimitsView.setLineSpacing(0.0f, 1.18f);
-        rateLimitsView.setVisibility(View.GONE);
-        theme.addWithTopMargin(accountCard, rateLimitsView, 12);
-
-        TextView credentialBoundary = theme.text(
-            getString(R.string.account_credential_boundary),
-            13,
-            theme.secondary
-        );
-        credentialBoundary.setLineSpacing(0.0f, 1.18f);
-        theme.addWithTopMargin(accountCard, credentialBoundary, 8);
-
-        chatGptLoginButton = theme.primaryButton(
-            getString(R.string.account_chatgpt_sign_in)
-        );
-        chatGptLoginButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                AgentRuntimeService.startChatGptLogin();
-            }
-        });
-        theme.addWithTopMargin(accountCard, chatGptLoginButton, 16);
-
-        openLoginButton = theme.secondaryButton(getString(R.string.account_open_login));
-        openLoginButton.setVisibility(View.GONE);
-        openLoginButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                openCurrentLoginUrl();
-            }
-        });
-        theme.addWithTopMargin(accountCard, openLoginButton, 8);
-        loginHintView = theme.text("", 13, theme.secondary);
-        loginHintView.setVisibility(View.GONE);
-        theme.addWithTopMargin(accountCard, loginHintView, 8);
-
-        apiKeyInput = new EditText(this);
-        apiKeyInput.setHint(R.string.account_api_key_hint);
-        apiKeyInput.setHintTextColor(theme.secondary);
-        apiKeyInput.setTextColor(theme.primary);
-        apiKeyInput.setSingleLine(true);
-        apiKeyInput.setSaveEnabled(false);
-        apiKeyInput.setInputType(
-            InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_VARIATION_PASSWORD
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        );
-        if (Build.VERSION.SDK_INT >= 26) {
-            apiKeyInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-            apiKeyInput.setAutofillHints(new String[0]);
-        }
-        theme.addWithTopMargin(accountCard, apiKeyInput, 14);
-        apiKeyLoginButton = theme.secondaryButton(
-            getString(R.string.account_api_key_submit)
-        );
-        apiKeyLoginButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                submitApiKey();
-            }
-        });
-        theme.addWithTopMargin(accountCard, apiKeyLoginButton, 8);
-
-        logoutButton = theme.secondaryButton(getString(R.string.account_sign_out));
-        logoutButton.setVisibility(View.GONE);
-        logoutButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                AgentRuntimeService.logout();
-            }
-        });
-        theme.addWithTopMargin(accountCard, logoutButton, 8);
-
-        refreshAccountButton = theme.secondaryButton(getString(R.string.account_refresh));
-        refreshAccountButton.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                AgentRuntimeService.refreshAccountAndThreads();
-            }
-        });
-        theme.addWithTopMargin(accountCard, refreshAccountButton, 8);
-        theme.addWithTopMargin(page, accountCard, 10);
 
         theme.addWithTopMargin(
             page,
@@ -524,7 +362,189 @@ public final class SettingsActivity extends Activity {
             )
         ));
         theme.addWithTopMargin(page, securityCard, 10);
-        return scroll;
+        return root;
+    }
+
+    private void addRuntimeDiagnostics() {
+        diagnosticsButton = theme.secondaryButton(getString(R.string.settings_diagnostics_show));
+        diagnosticsButton.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        diagnosticsButton.setPaddingRelative(theme.dp(12), theme.dp(4), theme.dp(12), theme.dp(4));
+        diagnosticsButton.setOnClickListener(view -> showRuntimeDiagnostics(
+            runtimeDiagnostics.getVisibility() != View.VISIBLE));
+        theme.addWithTopMargin(runtimeCard, diagnosticsButton, 8);
+
+        runtimeDiagnostics = new LinearLayout(this);
+        runtimeDiagnostics.setOrientation(LinearLayout.VERTICAL);
+        technicalView = theme.text("", 13, theme.secondary);
+        technicalView.setTextIsSelectable(true);
+        technicalView.setLineSpacing(0.0f, 1.16f);
+        runtimeDiagnostics.addView(technicalView);
+        Button copyButton = theme.secondaryButton(getString(R.string.settings_copy_diagnostics));
+        copyButton.setOnClickListener(view -> copyDiagnostics());
+        theme.addWithTopMargin(runtimeDiagnostics, copyButton, 8);
+        theme.addWithTopMargin(runtimeCard, runtimeDiagnostics, 10);
+        showRuntimeDiagnostics(false);
+    }
+
+    private void showRuntimeDiagnostics(boolean expanded) {
+        runtimeDiagnostics.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        diagnosticsButton.setCompoundDrawablesRelative(null, null, theme.icon(
+            expanded ? R.drawable.ic_transcript_collapse : R.drawable.ic_transcript_expand,
+            20, theme.accent), null);
+        diagnosticsButton.setText(expanded ? R.string.settings_diagnostics_hide : R.string.settings_diagnostics_show);
+    }
+
+    private void addAccountCard(LinearLayout page) {
+        TextView accountHeading = theme.sectionLabel(getString(R.string.account_section));
+        accountHeading.setAccessibilityHeading(true);
+        theme.addWithTopMargin(page, accountHeading, 22);
+        LinearLayout accountCard = theme.card();
+        sessionStatusView = theme.text(
+            getString(R.string.account_server_not_started),
+            13,
+            theme.secondary
+        );
+        sessionStatusView.setLineSpacing(0.0f, 1.16f);
+        accountCard.addView(sessionStatusView);
+        accountView = theme.text(getString(R.string.account_not_signed_in), 18, theme.primary);
+        accountView.setTypeface(Typeface.DEFAULT_BOLD);
+        theme.addWithTopMargin(accountCard, accountView, 12);
+
+        rateLimitsView = theme.text("", 13, theme.secondary);
+        rateLimitsView.setLineSpacing(0.0f, 1.18f);
+        rateLimitsView.setVisibility(View.GONE);
+        theme.addWithTopMargin(accountCard, rateLimitsView, 12);
+
+        TextView credentialBoundary = theme.text(
+            getString(R.string.account_credential_boundary),
+            13,
+            theme.secondary
+        );
+        credentialBoundary.setLineSpacing(0.0f, 1.18f);
+        theme.addWithTopMargin(accountCard, credentialBoundary, 8);
+
+        chatGptLoginButton = theme.accentButton(
+            getString(R.string.account_chatgpt_sign_in)
+        );
+        chatGptLoginButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                AgentRuntimeService.startChatGptLogin();
+            }
+        });
+        theme.addWithTopMargin(accountCard, chatGptLoginButton, 16);
+
+        openLoginButton = theme.secondaryButton(getString(R.string.account_open_login));
+        openLoginButton.setVisibility(View.GONE);
+        openLoginButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                openCurrentLoginUrl();
+            }
+        });
+        theme.addWithTopMargin(accountCard, openLoginButton, 8);
+        loginHintView = theme.text("", 13, theme.secondary);
+        loginHintView.setVisibility(View.GONE);
+        theme.addWithTopMargin(accountCard, loginHintView, 8);
+
+        apiKeyInput = new EditText(this);
+        apiKeyInput.setHint(R.string.account_api_key_hint);
+        apiKeyInput.setHintTextColor(theme.secondary);
+        apiKeyInput.setTextColor(theme.primary);
+        apiKeyInput.setBackground(theme.inputBackground());
+        apiKeyInput.setMinimumHeight(theme.dp(48));
+        apiKeyInput.setPaddingRelative(theme.dp(12), theme.dp(8), theme.dp(12), theme.dp(8));
+        apiKeyInput.setSingleLine(true);
+        apiKeyInput.setSaveEnabled(false);
+        apiKeyInput.setInputType(
+            InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        );
+        if (Build.VERSION.SDK_INT >= 26) {
+            apiKeyInput.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+            apiKeyInput.setAutofillHints(new String[0]);
+        }
+        theme.addWithTopMargin(accountCard, apiKeyInput, 14);
+        apiKeyLoginButton = theme.secondaryButton(
+            getString(R.string.account_api_key_submit)
+        );
+        apiKeyLoginButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                submitApiKey();
+            }
+        });
+        theme.addWithTopMargin(accountCard, apiKeyLoginButton, 8);
+
+        logoutButton = theme.secondaryButton(getString(R.string.account_sign_out));
+        logoutButton.setVisibility(View.GONE);
+        logoutButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                AgentRuntimeService.logout();
+            }
+        });
+        theme.addWithTopMargin(accountCard, logoutButton, 8);
+
+        refreshAccountButton = theme.secondaryButton(getString(R.string.account_refresh));
+        refreshAccountButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View view) {
+                AgentRuntimeService.refreshAccountAndThreads();
+            }
+        });
+        theme.addWithTopMargin(accountCard, refreshAccountButton, 8);
+        theme.addWithTopMargin(page, accountCard, 10);
+    }
+
+    private void addExecutionModeCard(LinearLayout page) {
+        theme.addWithTopMargin(
+            page,
+            theme.sectionLabel(getString(R.string.execution_mode_section)),
+            28
+        );
+        executionModeSettingsCard = new ExecutionModeSettingsCard(
+            this,
+            theme,
+            new ExecutionModeSettingsCard.ActiveModeListener() {
+                @Override
+                public boolean onActiveModeRequested(
+                    String executionModeId,
+                    boolean dangerWarningAcknowledged
+                ) {
+                    boolean accepted = AgentRuntimeService.selectExecutionMode(
+                        executionModeId,
+                        dangerWarningAcknowledged
+                    );
+                    if (!accepted) {
+                        Toast.makeText(
+                            SettingsActivity.this,
+                            R.string.execution_mode_change_rejected,
+                            Toast.LENGTH_LONG
+                        ).show();
+                    }
+                    return accepted;
+                }
+
+                @Override
+                public boolean onActiveCompatibilityApprovalsRequested(
+                    boolean enabled
+                ) {
+                    boolean accepted =
+                        AgentRuntimeService.setCompatibilityApprovalsEnabled(enabled);
+                    if (!accepted) {
+                        Toast.makeText(
+                            SettingsActivity.this,
+                            R.string.execution_mode_change_rejected,
+                            Toast.LENGTH_LONG
+                        ).show();
+                    }
+                    return accepted;
+                }
+            }
+        );
+        theme.addWithTopMargin(page, executionModeSettingsCard.getView(), 10);
     }
 
     private void addAndroidFreedomCard(LinearLayout page) {
@@ -667,19 +687,15 @@ public final class SettingsActivity extends Activity {
             phaseColor(runtime.getPhase()),
             18
         ));
-        theme.setEnabled(startRuntimeButton, runtime.getPhase().canStart());
-        theme.setEnabled(stopRuntimeButton, runtime.getPhase().canStop());
-        stopRuntimeButton.setText(runtime.getPhase() == RuntimePhase.STOPPING
+        RuntimePhase phase = runtime.getPhase();
+        startRuntimeButton.setVisibility(phase.canStart() ? View.VISIBLE : View.GONE);
+        stopRuntimeButton.setVisibility(phase.canStop() || phase == RuntimePhase.STOPPING
+            ? View.VISIBLE : View.GONE);
+        theme.setEnabled(stopRuntimeButton, phase.canStop());
+        stopRuntimeButton.setText(phase == RuntimePhase.STOPPING
             ? R.string.settings_runtime_stopping : R.string.settings_runtime_stop);
-        startRuntimeButton.setText(
-            runtime.getPhase() == RuntimePhase.READY
-                ? getString(R.string.settings_runtime_running)
-                : runtime.getPhase() == RuntimePhase.STARTING
-                    ? getString(R.string.settings_runtime_starting)
-                    : runtime.getPhase() == RuntimePhase.FAILED
-                        ? getString(R.string.settings_runtime_restart)
-                        : getString(R.string.settings_runtime_start)
-        );
+        startRuntimeButton.setText(phase == RuntimePhase.FAILED
+            ? R.string.settings_runtime_restart : R.string.settings_runtime_start);
 
         StringBuilder status = new StringBuilder(
             UiText.coreStatus(this, session.getConnectionMessage())
@@ -1024,6 +1040,7 @@ public final class SettingsActivity extends Activity {
         technicalView.setText(
             error.getClass().getName() + "\n" + getString(R.string.settings_report_saved)
         );
+        showRuntimeDiagnostics(true);
     }
 
     private void showEmergencyScreen(String source, Throwable error) {

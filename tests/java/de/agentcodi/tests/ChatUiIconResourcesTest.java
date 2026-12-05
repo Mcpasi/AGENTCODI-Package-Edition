@@ -96,11 +96,11 @@ public final class ChatUiIconResourcesTest {
         TestSupport.assertContains(activity,
             "newOutputButton = theme.secondaryButton(",
             "new transcript output has a labelled control");
-        String withoutLabelledControls = activity.replace(
-            "loadMoreThreadsButton = theme.secondaryButton(", "").replace(
-            "newOutputButton = theme.secondaryButton(", "");
-        TestSupport.assertFalse(withoutLabelledControls.contains("theme.secondaryButton("),
-            "only pagination and new transcript output build labelled secondary buttons");
+        String composer = read("app/src/main/java/de/agentcodi/app/ChatScreenView.java");
+        composer = composer.substring(composer.indexOf("private LinearLayout buildConversationPage()"),
+            composer.indexOf("private void styleSpinner("));
+        TestSupport.assertFalse(composer.replace("newOutputButton = theme.secondaryButton(", "")
+            .contains("theme.secondaryButton("), "only new output needs a labelled conversation action");
 
         String[] bindings = new String[] {
             "R.drawable.ic_chat_back",
@@ -114,7 +114,8 @@ public final class ChatUiIconResourcesTest {
             "R.drawable.ic_chat_more",
             "R.drawable.ic_chat_add",
             "R.drawable.ic_chat_connectors",
-            "R.drawable.ic_chat_detach",
+            "R.drawable.ic_chat_close",
+            "R.drawable.ic_chat_search",
             "R.drawable.ic_chat_review",
             "R.drawable.ic_chat_stop",
             "R.drawable.ic_chat_send",
@@ -168,6 +169,7 @@ public final class ChatUiIconResourcesTest {
         String german = read("app/src/main/res/values-de/strings.xml");
         for (String resource : new String[] {
             "chat_open_settings",
+            "chat_filter_clear",
             "chat_import_files",
             "chat_connectors",
             "review_mode_action",

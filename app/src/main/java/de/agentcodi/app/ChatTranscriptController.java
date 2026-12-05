@@ -226,15 +226,14 @@ final class ChatTranscriptController {
         if (items.isEmpty()) {
             renderedTranscriptRows.clear();
             if (emptyTranscript == null) {
-                emptyTranscript = theme.text("", 14, theme.secondary);
+                emptyTranscript = theme.text(activity.getString(R.string.chat_no_messages),
+                    15, theme.secondary);
                 emptyTranscript.setGravity(Gravity.CENTER);
-                emptyTranscript.setPadding(theme.dp(12), theme.dp(40), theme.dp(12), theme.dp(40));
-            }
-            String label = activity.getString(threadId.isEmpty()
-                ? R.string.chat_select : R.string.chat_no_messages);
-            if (!label.contentEquals(emptyTranscript.getText())) {
-                emptyTranscript.setText(label);
-                changed = true;
+                emptyTranscript.setLineSpacing(0, 1.2f);
+                emptyTranscript.setPadding(theme.dp(24), theme.dp(32), theme.dp(24), theme.dp(24));
+                emptyTranscript.setCompoundDrawables(null,
+                    theme.icon(R.drawable.ic_chat_active_threads, 32, theme.secondary), null, null);
+                emptyTranscript.setCompoundDrawablePadding(theme.dp(12));
             }
             if (emptyTranscript.getParent() == null) {
                 messagesContainer.addView(emptyTranscript);

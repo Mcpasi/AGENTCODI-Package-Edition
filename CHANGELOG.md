@@ -1,5 +1,25 @@
 # Package Edition
 
+## 0.2.3 — Package Edition
+
+### Improvements
+
+- Give New chat, Active, and Archived visible labels. Filter loaded chats by
+  title in either view, keep the query as more chats load, and make room for
+  results when the keyboard reduces the available height.
+- Show Full access as a compact button with permission details. Show live chat
+  status separately and let users open the complete status message.
+- Give attached files and connected services separate rows so their summaries
+  are easier to inspect. Enable Send when the draft contains text or files.
+- Put runtime controls and sign-in near the top of Settings. Keep the header
+  visible while scrolling and expand technical diagnostics on demand.
+
+### Verification
+
+- Passed 496 Java host tests, 210 Robolectric UI tests for Android 10 and 15,
+  and the Android compilation and signing checks.
+- Limit the Android checks in GitHub Actions to one CPU and run UI tests serially.
+
 ## 0.2.2 — Package Edition
 
 tested and stable

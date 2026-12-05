@@ -118,6 +118,8 @@ jobs:
     name: Android sources and resources
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=1 -XX:+UseSerialGC
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
@@ -128,11 +130,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Compile Android sources and resources
-        run: .github/ci/compile-android-sources.sh
+      - name: Select a single CPU for Android checks
+        run: |
+          cpu="$(awk '/^Cpus_allowed_list:/{split($2, cpus, /[-,]/); print cpus[1]}' /proc/self/status)"
+          echo "AGENTCODI_TEST_CPU=$cpu" >> "$GITHUB_ENV"
 
-      - name: Check responsive chat widgets on Android 10 and 15
-        run: AGENTCODI_CHAT_UI_REPORT="$RUNNER_TEMP/agentcodi-chat-ui" .github/ci/run-chat-ui-tests.sh
+      - name: Compile Android sources and resources
+        run: taskset -c "$AGENTCODI_TEST_CPU" .github/ci/compile-android-sources.sh
+
+      - name: Run Android UI checks on Android 10 and 15
+        run: |
+          AGENTCODI_CHAT_UI_REPORT="$RUNNER_TEMP/agentcodi-chat-ui" \
+            taskset -c "$AGENTCODI_TEST_CPU" .github/ci/run-chat-ui-tests.sh
 
       - name: Upload chat UI checks and previews
         if: always()

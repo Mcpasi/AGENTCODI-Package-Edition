@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the real Android chat, terminal and file editor widgets without the native runtime.
+# Exercise the real Android chat, settings, terminal and editor widgets without the native runtime.
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd -P)"
@@ -42,7 +42,7 @@ maven_arguments=()
 if [ -n "${AGENTCODI_MAVEN_SETTINGS:-}" ]; then
   maven_arguments+=(-s "$AGENTCODI_MAVEN_SETTINGS")
 fi
-mvn -B -q "${maven_arguments[@]}" -f "$BUILD_DIR/pom.xml" \
+mvn -B -q -T 1 -Dmaven.artifact.threads=1 "${maven_arguments[@]}" -f "$BUILD_DIR/pom.xml" \
   org.apache.maven.plugins:maven-dependency-plugin:3.8.1:copy-dependencies \
   -DoutputDirectory="$BUILD_DIR/lib"
 python3 - "$BUILD_DIR" "$PROJECT_ROOT" <<'PY'

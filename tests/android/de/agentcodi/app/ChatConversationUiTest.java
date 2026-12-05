@@ -113,6 +113,7 @@ public final class ChatConversationUiTest {
         activity = lifecycle.get();
         composer = (ChatComposerController) field(activity, "composer").get(activity);
         root = (LinearLayout) ((ViewGroup) activity.findViewById(android.R.id.content)).getChildAt(0);
+        root.setLayoutDirection(activity.getResources().getConfiguration().getLayoutDirection());
         call("showConversationPage", new Class<?>[]{CodexSessionSnapshot.class}, session.snapshot());
         renderSession();
     }
@@ -187,6 +188,110 @@ public final class ChatConversationUiTest {
         publishSession();
         renderSession();
         assertEquals(View.GONE, button.getVisibility());
+    }
+
+    @Test
+    public void threadFilterKeepsItsQueryAcrossRefreshAndOpensTheMatchedChat() throws Exception {
+        List<CodexThreadSummary> threads = list(session, "threads");
+        threads.add(new CodexThreadSummary("other", "Build notes", 1700000000L, false));
+        threads.add(new CodexThreadSummary("thread", "Codex migration", 1700000060L, false));
+        threads.add(new CodexThreadSummary("review", "Review plan", 1700000120L, false));
+        set(session, "nextThreadCursor", "next-page");
+        publishSession();
+        renderSession();
+        activity.showThreadPage();
+        layout(390, 720);
+        screenshot("chat-list");
+
+        EditText search = view("threadSearch");
+        ListView listView = view("threadList");
+        ThreadListAdapter adapter = (ThreadListAdapter) listView.getAdapter();
+        assertTrue(view("activeThreadsButton").isSelected());
+        assertFalse(view("archivedThreadsButton").isSelected());
+        search.setText("  CODEX  ");
+        assertEquals(1, adapter.getCount());
+        assertEquals("thread", adapter.item(0).getId());
+        search.setText("write-up");
+        assertEquals(0, adapter.getCount());
+        assertEquals(View.VISIBLE, listView.getEmptyView().getVisibility());
+        assertEquals(View.GONE, listView.getVisibility());
+        assertEquals(activity.getString(R.string.chat_filter_empty), ((TextView) view("threadEmptyView")).getText());
+        assertEquals(View.VISIBLE, view("loadMoreThreadsButton").getVisibility());
+        layout(390, 720);
+        screenshot("chat-filter-empty");
+        search.requestFocus();
+        layout(320, 300);
+        TextView empty = view("threadEmptyView");
+        assertTrue("empty message fits next to the keyboard", empty.getLayout().getHeight()
+            + empty.getCompoundPaddingTop() + empty.getCompoundPaddingBottom() <= empty.getHeight());
+
+        threads.add(new CodexThreadSummary("extra", "Migration write-up", 1700000180L, false));
+        publishSession();
+        renderSession();
+        assertEquals("write-up", search.getText().toString());
+        assertEquals(1, adapter.getCount());
+        assertEquals(View.GONE, listView.getEmptyView().getVisibility());
+        assertEquals("extra", adapter.item(0).getId());
+        view("clearThreadSearch").performClick();
+        assertEquals(4, adapter.getCount());
+        assertEquals(View.GONE, view("clearThreadSearch").getVisibility());
+
+        search.setText("codex");
+        search.requestFocus();
+        layout(320, 300);
+        assertTrue("results stay scrollable next to the keyboard", listView.getHeight() >= 40);
+        screenshot("chat-filter-keyboard");
+        listView.performItemClick(listView.getChildAt(0), 0, adapter.getItemId(0));
+        assertEquals(View.VISIBLE, view("conversationPage").getVisibility());
+        assertFalse(search.hasFocus());
+        assertEquals("thread", session.snapshot().getActiveThreadId());
+    }
+
+    @Test
+    public void archivedChatFilterUsesThePublishedTabAndCanBeCleared() throws Exception {
+        activity.showThreadPage();
+        EditText search = view("threadSearch");
+        search.setText("archive");
+        set(session, "showingArchivedThreads", true);
+        List<CodexThreadSummary> threads = list(session, "threads");
+        threads.add(new CodexThreadSummary("archived-match", "Archived Codex migration", 1, true));
+        threads.add(new CodexThreadSummary("archived-other", "Review plan", 1, true));
+        publishSession();
+        renderSession();
+        assertTrue(view("archivedThreadsButton").isSelected());
+        assertFalse(view("activeThreadsButton").isSelected());
+        assertTrue(view("newThreadButton").isEnabled());
+        assertEquals("archive", search.getText().toString());
+        ListView listView = view("threadList");
+        assertEquals(1, listView.getCount());
+        view("clearThreadSearch").performClick();
+        assertEquals(2, listView.getCount());
+    }
+
+    @Test
+    public void fullAccessAndLiveStatusEachOpenTheirOwnDetails() throws Exception {
+        assertEquals(View.VISIBLE, view("fullAccessButton").getVisibility());
+        assertEquals(View.GONE, view("statusBanner").getVisibility());
+        view("fullAccessButton").performClick();
+        AlertDialog access = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(containsText(access.getWindow().getDecorView(),
+            activity.getString(R.string.chat_compatibility_mode_active)));
+        access.dismiss();
+
+        set(session, "turnActive", true);
+        set(session, "activeTurnId", "turn");
+        publishSession();
+        renderSession();
+        assertEquals(View.VISIBLE, view("fullAccessButton").getVisibility());
+        assertEquals(View.VISIBLE, view("statusBanner").getVisibility());
+        String streaming = activity.getString(R.string.chat_streaming_response);
+        TextView status = view("statusText");
+        assertEquals(streaming, status.getText().toString());
+        assertEquals(new UiTheme(activity).primary, status.getCurrentTextColor());
+        status.performClick();
+        AlertDialog details = ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(containsText(details.getWindow().getDecorView(), streaming));
+        details.dismiss();
     }
 
     @Test
@@ -327,6 +432,9 @@ public final class ChatConversationUiTest {
         set(composer, "pendingConnectorsThreadId", "thread");
         renderSession();
         layout(320, 720);
+        assertTrue("a file-only draft can be sent", view("sendButton").isEnabled());
+        assertTrue(view("importStatusRow").getTop() >= view("connectorStatusRow").getBottom());
+        assertTrue(view("importStatus").getWidth() >= 220);
         TextView summary = view("importStatus");
         assertTrue(summary.getText().toString().contains("Long filename 15.txt"));
         summary.performClick();
@@ -340,6 +448,7 @@ public final class ChatConversationUiTest {
         dialog.dismiss();
         view("clearImportsButton").performClick();
         assertTrue(list(composer, "pendingImports").isEmpty());
+        assertFalse("a connector alone does not make an empty draft sendable", view("sendButton").isEnabled());
         view("clearConnectorsButton").performClick();
         assertTrue(list(composer, "pendingConnectors").isEmpty());
     }
@@ -377,6 +486,28 @@ public final class ChatConversationUiTest {
         input.setText("sk-proj-" + String.join("", Collections.nCopies(64, "a")));
         view("sendButton").performClick();
         assertEquals("", input.getText().toString());
+    }
+
+    @Test
+    public void sendAvailabilityTracksTextAndBusyState() throws Exception {
+        EditText input = view("composerInput");
+        View send = view("sendButton");
+        assertFalse(send.isEnabled());
+        input.setText(" \t\n");
+        assertFalse(send.isEnabled());
+        input.append("Follow up");
+        assertTrue(send.isEnabled());
+        set(session, "operationActive", true);
+        publishSession();
+        renderSession();
+        assertFalse(send.isEnabled());
+        set(session, "operationActive", false);
+        publishSession();
+        renderSession();
+        assertTrue(send.isEnabled());
+        assertEquals(" \t\nFollow up", input.getText().toString());
+        input.getText().clear();
+        assertFalse(send.isEnabled());
     }
 
     @Test
@@ -441,6 +572,47 @@ public final class ChatConversationUiTest {
             assertEquals(snippet, EditorCodeShare.readResult(Shadows.shadowOf(page).getResultCode(),
                 Shadows.shadowOf(page).getResultIntent()));
         } finally { settingsLifecycle.destroy(); }
+    }
+
+    @Test
+    public void settingsPutRuntimeAndAccountFirstAndKeepDiagnosticsAvailable() throws Exception {
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).create();
+        try {
+            SettingsActivity page = settings.get();
+            ViewGroup content = page.findViewById(android.R.id.content);
+            LinearLayout dashboard = (LinearLayout) content.getChildAt(0);
+            dashboard.setLayoutDirection(page.getResources().getConfiguration().getLayoutDirection());
+            dashboard.measure(View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
+            dashboard.layout(0, 0, 390, 720);
+            View header = dashboard.getChildAt(0);
+            ScrollView scroll = (ScrollView) dashboard.getChildAt(1);
+            LinearLayout sections = (LinearLayout) scroll.getChildAt(0);
+            View runtime = (View) field(page, "runtimeCard").get(page);
+            TextView account = (TextView) field(page, "accountView").get(page);
+            assertTrue(containsText(header, page.getString(R.string.settings_title)));
+            assertTrue(sections.indexOfChild(runtime) >= 0);
+            assertTrue(sections.indexOfChild(runtime) < sections.indexOfChild((View) account.getParent()));
+            screenshot("settings-overview", dashboard);
+
+            TextView disclosure = (TextView) field(page, "diagnosticsButton").get(page);
+            View diagnostics = (View) field(page, "runtimeDiagnostics").get(page);
+            assertEquals(View.GONE, diagnostics.getVisibility());
+            disclosure.performClick();
+            assertEquals(View.VISIBLE, diagnostics.getVisibility());
+            assertEquals(page.getString(R.string.settings_diagnostics_hide), disclosure.getText().toString());
+            assertTrue(containsText(diagnostics, page.getString(R.string.settings_copy_diagnostics)));
+            disclosure.performClick();
+            assertEquals(View.GONE, diagnostics.getVisibility());
+
+            int headerTop = header.getTop();
+            scroll.scrollTo(0, 600);
+            assertTrue(scroll.getScrollY() > 0);
+            assertSame(dashboard, header.getParent());
+            assertEquals(headerTop, header.getTop());
+            assertTrue(findAction(header, page.getString(R.string.navigation_chats)).performClick());
+            assertTrue(page.isFinishing());
+        } finally { settings.destroy(); }
     }
 
     @Test
@@ -952,7 +1124,7 @@ public final class ChatConversationUiTest {
         assertSame(empty, messages.getChildAt(0));
         transcript.renderTranscript("", Collections.<CodexTranscriptItem>emptyList());
         assertSame(empty, messages.getChildAt(0));
-        assertTrue(containsText(empty, activity.getString(R.string.chat_select)));
+        assertTrue(containsText(empty, activity.getString(R.string.chat_no_messages)));
     }
 
     @Test
@@ -1166,12 +1338,16 @@ public final class ChatConversationUiTest {
     }
 
     private void screenshot(String name) throws IOException {
+        screenshot(name, root);
+    }
+
+    private static void screenshot(String name, View content) throws IOException {
         String report = System.getProperty("agentcodi.chatUiReport", "");
         if (report.isEmpty()) {
             return;
         }
-        Bitmap bitmap = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
-        root.draw(new Canvas(bitmap));
+        Bitmap bitmap = Bitmap.createBitmap(content.getWidth(), content.getHeight(), Bitmap.Config.ARGB_8888);
+        content.draw(new Canvas(bitmap));
         File image = new File(report, name + "-api" + android.os.Build.VERSION.SDK_INT + ".png");
         try (FileOutputStream output = new FileOutputStream(image)) {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);

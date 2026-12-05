@@ -18,6 +18,7 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /** Binds and recycles every loaded thread without redundant refreshes. */
 final class ThreadListAdapter extends BaseAdapter {
@@ -28,16 +29,21 @@ final class ThreadListAdapter extends BaseAdapter {
     private final Activity activity;
     private final UiTheme theme;
     private final Actions actions;
+    private final DateFormat updatedAtFormat;
 
-    private final List<CodexThreadSummary> values = new ArrayList<CodexThreadSummary>();
+    private final List<CodexThreadSummary> loaded = new ArrayList<CodexThreadSummary>();
+    private final List<CodexThreadSummary> visible = new ArrayList<CodexThreadSummary>();
     private String activeId = "";
     private boolean enabled;
     private String fingerprint = "";
+    private String query = "";
 
     ThreadListAdapter(Activity activity, UiTheme theme, Actions actions) {
         this.activity = activity;
         this.theme = theme;
         this.actions = actions;
+        updatedAtFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT,
+            activity.getResources().getConfiguration().getLocales().get(0));
     }
 
     void setData(List<CodexThreadSummary> threads, String activeThreadId, boolean rowsEnabled) {
@@ -55,22 +61,45 @@ final class ThreadListAdapter extends BaseAdapter {
             return;
         }
         fingerprint = nextFingerprint.toString();
-        values.clear();
-        for (int index = 0; index < count; index++) {
-            values.add(threads.get(index));
-        }
+        loaded.clear();
+        loaded.addAll(threads);
         activeId = activeThreadId;
         enabled = rowsEnabled;
+        filterThreads();
+    }
+
+    boolean setQuery(String text) {
+        String normalized = text.trim().toLowerCase(Locale.ROOT);
+        if (query.equals(normalized)) {
+            return false;
+        }
+        query = normalized;
+        filterThreads();
+        return true;
+    }
+
+    boolean hasQuery() {
+        return !query.isEmpty();
+    }
+
+    private void filterThreads() {
+        visible.clear();
+        for (CodexThreadSummary thread : loaded) {
+            if (query.isEmpty() || UiText.threadTitle(activity, thread.getTitle())
+                .toLowerCase(Locale.ROOT).contains(query)) {
+                visible.add(thread);
+            }
+        }
         notifyDataSetChanged();
     }
 
     CodexThreadSummary item(int position) {
-        return values.get(position);
+        return visible.get(position);
     }
 
     @Override
     public int getCount() {
-        return values.size();
+        return visible.size();
     }
 
     @Override
@@ -97,7 +126,7 @@ final class ThreadListAdapter extends BaseAdapter {
             LinearLayout container = new LinearLayout(activity);
             container.setOrientation(LinearLayout.HORIZONTAL);
             container.setGravity(Gravity.CENTER_VERTICAL);
-            container.setPadding(theme.dp(14), theme.dp(16), theme.dp(10), theme.dp(16));
+            container.setPaddingRelative(theme.dp(12), theme.dp(10), theme.dp(6), theme.dp(10));
             ImageView icon = new ImageView(activity);
             icon.setPadding(theme.dp(9), theme.dp(9), theme.dp(9), theme.dp(9));
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -114,7 +143,7 @@ final class ThreadListAdapter extends BaseAdapter {
             textColumn.addView(title);
             TextView metadata = theme.text("", 12, theme.secondary);
             metadata.setLineSpacing(0.0f, 1.15f);
-            theme.addWithTopMargin(textColumn, metadata, 6);
+            theme.addWithTopMargin(textColumn, metadata, 3);
             LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
                 0,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -122,15 +151,11 @@ final class ThreadListAdapter extends BaseAdapter {
             );
             textParams.setMarginStart(theme.dp(12));
             container.addView(textColumn, textParams);
-            ImageButton action = theme.iconButton(
+            ImageButton action = theme.quietIconButton(
                 R.drawable.ic_chat_more,
                 activity.getString(R.string.chat_actions)
             );
             action.setFocusable(false);
-            action.setColorFilter(theme.secondary);
-            action.setBackground(theme.touchBackground(
-                Color.TRANSPARENT, Color.TRANSPARENT, 14
-            ));
             LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -143,11 +168,9 @@ final class ThreadListAdapter extends BaseAdapter {
         final CodexThreadSummary value = item(position);
         boolean active = !value.isArchived() && value.getId().equals(activeId);
         row.title.setText(UiText.threadTitle(activity, value.getTitle()));
-        row.title.setContentDescription(row.title.getText());
         String updated = value.getUpdatedAtSeconds() <= 0
             ? activity.getString(R.string.chat_not_updated)
-            : DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                .format(new Date(value.getUpdatedAtSeconds() * 1000L));
+            : updatedAtFormat.format(new Date(value.getUpdatedAtSeconds() * 1000L));
         if (value.isArchived()) {
             row.metadata.setText(activity.getString(R.string.chat_archived_metadata, updated));
         } else {

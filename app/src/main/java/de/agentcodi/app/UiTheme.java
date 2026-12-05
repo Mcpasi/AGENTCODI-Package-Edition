@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -119,6 +120,14 @@ final class UiTheme {
         );
     }
 
+    Drawable inputBackground() {
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[] { android.R.attr.state_focused },
+            background(surface, accent, 14));
+        background.addState(new int[0], background(surfaceRaised, border, 14));
+        return background;
+    }
+
     private GradientDrawable accentGradient(int radiusDp) {
         GradientDrawable drawable = new GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
@@ -193,6 +202,13 @@ final class UiTheme {
         return indicator;
     }
 
+    Drawable icon(int resource, int sizeDp, int tint) {
+        Drawable icon = context.getDrawable(resource).mutate();
+        icon.setTint(tint);
+        icon.setBounds(0, 0, dp(sizeDp), dp(sizeDp));
+        return icon;
+    }
+
     LinearLayout card() {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -226,6 +242,13 @@ final class UiTheme {
         return button;
     }
 
+    Button accentButton(String label) {
+        Button button = baseButton(label);
+        button.setTextColor(accentInk());
+        button.setBackground(touchBackground(accent, Color.TRANSPARENT, 14));
+        return button;
+    }
+
     ImageButton iconButton(int iconResource, String description) {
         return baseIconButton(
             iconResource,
@@ -236,27 +259,32 @@ final class UiTheme {
         );
     }
 
+    ImageButton quietIconButton(int iconResource, String description) {
+        return baseIconButton(iconResource, description, Color.TRANSPARENT, Color.TRANSPARENT, secondary);
+    }
+
     ImageButton primaryIconButton(int iconResource, String description) {
-        ImageButton button = baseIconButton(
+        return baseIconButton(
             iconResource,
             description,
             accent,
             Color.TRANSPARENT,
-            Color.WHITE
+            accentInk()
         );
-        button.setBackground(ripple(accentGradient(16)));
-        button.setElevation(dp(2));
-        return button;
     }
 
     ImageButton dangerIconButton(int iconResource, String description) {
         return baseIconButton(
             iconResource,
             description,
-            surfaceRaised,
-            border,
+            tintedSurface(danger, dark ? 0.17f : 0.09f),
+            Color.TRANSPARENT,
             danger
         );
+    }
+
+    private int accentInk() {
+        return dark ? page : Color.WHITE;
     }
 
     void setIcon(ImageButton button, int iconResource, String description) {
