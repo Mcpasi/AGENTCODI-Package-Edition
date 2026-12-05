@@ -23,7 +23,7 @@ Your project files, terminal and development tools run on your device. Codex req
 
 Package Edition can be installed alongside [AGENTCODI Standard Edition](https://github.com/Mcpasi/AGENTCODI). The two apps have separate files, settings and sign-ins.
 
-> **Version note:** Version 0.1.9 has been successfully tested and is stable. It includes [Arch Terminal](https://github.com/Mcpasi/Arch_Terminal) 0.2.0 unchanged, replacing the previous terminal, APT bootstrap and package catalog. The published 0.1.6 APKs use the older APT environment. The Arch instructions in this README apply to builds from `main`.
+> Package Edition includes [Arch Terminal](https://github.com/Mcpasi/Arch_Terminal) for its Arch Linux environment, The older 0.1.6 Apks use APT instead.
 
 ## Screenshots
 
@@ -59,9 +59,9 @@ You'll need **Android 10 or newer**, an **ARM64 (arm64-v8a) device** and an inte
 
 ## Get started
 
-1. For an Arch integration build, Download the release APK [Download](https://github.com/Mcpasi/AGENTCODI-Package-Edition/releases); every release APK is tested before publication, though error-free operation is not guaranteed. Issues can be reported via the issue tracker.
+1. Download the ARM64 release Apk from **Assets** on the [latest release page](https://github.com/Mcpasi/AGENTCODI-Package-Edition/releases/latest)
 2. Open the APK on your device and install it. If Android asks, allow installation from the app you used to download or open the file.
-3. In an Arch integration build, open **Terminal** and choose **Arch installieren / fortsetzen**. The first download is about 791 MiB; allow at least 5 GiB of free internal storage. Then open **Settings** and tap **Start Codex runtime**. You can also use terminal sessions without Codex.
+3. open **Terminal** and install Arch. The first download is about 791 MiB; allow at least 5 GiB of free internal storage. Then open **Settings** and tap **start Codex runtime**. You can also use terminal sessions without Codex.
 4. In **Settings**, choose **Sign in with ChatGPT** and complete the sign-in in your browser, or enter an OpenAI API key using the account controls.
 5. Tap **New chat** to get started. Ask Codex to create something, or use **Import files** to bring an existing project into the workspace.
 
@@ -98,7 +98,9 @@ ZIP exports are useful for moving files, but they don't preserve executable perm
 
 ### Workspace editor
 
-The workspace editor is included in published APKs from version 0.1.5 onward.
+Review changes to text files in the collapsible diff view, even without Git. A local checkpoint lets you restore indivdual files to their state before the latest Codex turn. The app checks for newer edits before restoring.
+
+To send a snippet to Codex, select it and choose **Share with Codex**, The snippet goes into the chat draft as an editable code block. It isn't sent until you tap **send**.
 
 Open a text or code file in **Workspace** to edit it, or tap **New file** inside a folder. Tap **Save** when you're done, or press **Ctrl+S** on a hardware keyboard. A new file is created when you save it for the first time.
 
@@ -123,11 +125,6 @@ If Android refuses an update because the signing certificate differs, you may ha
 When reporting a bug, include the app version, Android version, device model and steps to reproduce the problem. Use [Issues](https://github.com/Mcpasi/AGENTCODI-Package-Edition/issues) for bugs and follow [SECURITY.md](SECURITY.md) for security concerns.
 
 ## Versions
-
-- **0.1.9, tested and stable:** Arch Terminal 0.2.0 provides a shared Arch environment for terminal sessions, Codex and stdio MCP tools. Development tools are installed with pacman. This version also fixes hardlink handling in generated Arch launchers and improves masking of quoted passwords in crash reports and chat, including streamed output and escaped quotes.
-- **Verification for 0.1.9:** Testing succeeded. Earlier local verification also passed 392 Java host tests, 19 Arch integration tests and architecture checks.
-- **Since 0.1.6:** selectable native Markdown in answers, reasoning and plan cards, and inline previews of generated images and image-view results.
-- **Since 0.1.5:** the workspace editor, a separate Package Edition icon and an Android freedom page in Settings.
 
 See the [changelog](CHANGELOG.md) for full release notes and the [roadmap](ROADMAP-package-edition.md) for ongoing work and benchmark results.
 
