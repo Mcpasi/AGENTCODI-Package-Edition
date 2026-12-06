@@ -6,7 +6,7 @@
 namespace agentcodi {
 namespace {
 
-constexpr const char* kEngineVersion = "agentcodi-native/0.2.2";
+constexpr const char* kEngineVersion = "agentcodi-native/0.2.3-testbuild.1";
 
 }  // namespace
 
