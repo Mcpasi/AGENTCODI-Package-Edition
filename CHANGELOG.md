@@ -14,11 +14,16 @@
 - Put runtime controls and sign-in near the top of Settings. Keep the header
   visible while scrolling and expand technical diagnostics on demand.
 
+
 ### Verification
 
 - Passed 496 Java host tests, 210 Robolectric UI tests for Android 10 and 15,
   and the Android compilation and signing checks.
 - Limit the Android checks in GitHub Actions to one CPU and run UI tests serially.
+
+While testing `0.2.3-testbuild.1`, a bug was discovered that causes files with the `.java` extension to be incorrectly displayed as `.class` files within the editor; this bug has been reproduced on GitHub.
+
+
 
 ## 0.2.2 — Package Edition
 
