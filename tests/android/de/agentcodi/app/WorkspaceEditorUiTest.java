@@ -20,6 +20,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import de.agentcodi.browser.WorkspaceBrowserArea;
@@ -374,6 +375,22 @@ public final class WorkspaceEditorUiTest {
         loadFile();
         assertFalse(((WorkspaceEditorController) get(activity, "editor")).isOpen());
         assertEquals(View.VISIBLE, ((View) get(activity, "previewPanel")).getVisibility());
+    }
+
+    @Test public void opensUtf16JavaSourceAsReadableText() throws Exception {
+        String source = "public class Main {\n    // Grüße\n}\n";
+        Files.write(workspace.resolve("Main.java"), ("\ufeff" + source).getBytes(StandardCharsets.UTF_16LE));
+        invoke("loadDirectory", new Class<?>[] {String.class, int.class}, "", 0);
+        drain();
+        clickFileEntry("Main.java");
+
+        boolean editing = editorView().getVisibility() == View.VISIBLE;
+        TextView filename = (TextView) (editing ? get(editorView(), "pathView") : get(activity, "previewTitleView"));
+        TextView contents = editing ? input() : (TextView) get(activity, "previewTextView");
+        assertTrue("Java file contents should be visible", contents.isShown());
+        assertEquals("Main.java", filename.getText().toString());
+        assertEquals("A Java source file with a UTF-16LE BOM should display as text",
+            source, contents.getText().toString());
     }
 
     @Test public void oversizedTextStaysPagedAndReadOnly() throws Exception {
@@ -791,6 +808,24 @@ public final class WorkspaceEditorUiTest {
         return constructor.newInstance(activity, workspace.toFile(),
             new WorkspaceFileBrowser(workspace.toFile(), WorkspaceDirectoryCatalog.secureNioReader(),
                 WorkspaceFileAccess.secureNioOpener()), WorkspaceFileScope.WORKSPACE, area);
+    }
+
+    private void clickFileEntry(String filename) throws Exception {
+        layout(390, 844);
+        ListView list = (ListView) get(activity, "entryList");
+        String label = activity.getString(R.string.browser_file_entry, filename);
+        for (int index = 0; index < list.getChildCount(); index++) {
+            ViewGroup row = (ViewGroup) list.getChildAt(index);
+            TextView name = (TextView) row.getChildAt(0);
+            if (label.contentEquals(name.getText())) {
+                int position = list.getPositionForView(row);
+                assertTrue("Click file row for " + filename,
+                    list.performItemClick(row, position, list.getItemIdAtPosition(position)));
+                drain();
+                return;
+            }
+        }
+        fail("No visible file row for " + filename);
     }
 
     private AlertDialog openNewFileDialog() throws Exception {
